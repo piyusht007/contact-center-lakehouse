@@ -1,0 +1,123 @@
+// =============================================================================
+// Contact-center lakehouse - DAX measures
+// Model: see powerbi/semantic_model.md (star schema over the gold Delta tables)
+//
+// Rule of the model: every KPI is a RATIO OF SUMS over additive columns in
+// 'fact_session' (or 'kpi_daily'). Never average a pre-computed ratio column -
+// the parity tests (tests/test_kpi_parity.py) enforce the same contract.
+// Put these in a dedicated, otherwise empty table named '_Measures'.
+// =============================================================================
+
+// ---------- Base volume measures ---------------------------------------------
+
+[Offered] =
+    COUNTROWS ( 'fact_session' )
+
+[Answered] =
+    SUM ( 'fact_session'[answered_flag] )
+
+[Abandoned] =
+    SUM ( 'fact_session'[abandoned_flag] )
+
+[Transferred] =
+    SUM ( 'fact_session'[transferred_flag] )
+
+[Answered Within SL] =
+    SUM ( 'fact_session'[answered_within_sl_flag] )
+
+[Conversations] =
+    COUNTROWS ( 'fact_conversation' )
+
+// ---------- Time measures (seconds) ------------------------------------------
+
+[Handle Seconds] =
+    SUM ( 'fact_session'[handle_seconds] )
+
+[Answer Wait Seconds] =
+    SUM ( 'fact_session'[answer_wait_seconds] )
+
+// ---------- KPIs --------------------------------------------------------------
+
+// Average Handle Time: (talk + wrap) per answered session
+[AHT (s)] =
+    DIVIDE ( [Handle Seconds], [Answered] )
+
+// Average Speed of Answer: queue wait per answered session
+[ASA (s)] =
+    DIVIDE ( [Answer Wait Seconds], [Answered] )
+
+[Abandon Rate] =
+    DIVIDE ( [Abandoned], [Offered] )
+
+// Transfers are a share of sessions an agent actually handled
+[Transfer Rate] =
+    DIVIDE ( [Transferred], [Answered] )
+
+// Service level: answered within the queue's threshold / offered
+[Service Level] =
+    DIVIDE ( [Answered Within SL], [Offered] )
+
+// Weighted by offered volume, so it rolls up correctly across queues
+[Service Level Target] =
+    DIVIDE (
+        SUMX ( VALUES ( 'dim_queue'[queue_id] ),
+               CALCULATE ( [Offered] ) * CALCULATE ( MAX ( 'dim_queue'[sl_target] ) ) ),
+        [Offered]
+    )
+
+[Service Level vs Target] =
+    [Service Level] - [Service Level Target]
+
+[CSAT Responses] =
+    COUNT ( 'fact_session'[csat_score] )
+
+[CSAT Avg] =
+    DIVIDE ( SUM ( 'fact_session'[csat_score] ), [CSAT Responses] )
+
+// Share of 4-5 scores ("top-2-box")
+[CSAT %Satisfied] =
+    DIVIDE (
+        CALCULATE ( [CSAT Responses], 'fact_session'[csat_score] >= 4 ),
+        [CSAT Responses]
+    )
+
+// ---------- Conversation-level measures --------------------------------------
+
+[Sessions per Conversation] =
+    DIVIDE ( [Offered], [Conversations] )
+
+[Conversation Transfer Rate] =
+    DIVIDE ( SUM ( 'fact_conversation'[transferred_flag] ), [Conversations] )
+
+[Avg Conversation Duration (s)] =
+    AVERAGE ( 'fact_conversation'[duration_seconds] )
+
+// ---------- Formatting helpers ------------------------------------------------
+
+[AHT (mm:ss)] =
+    VAR s = ROUND ( [AHT (s)], 0 )
+    RETURN IF ( NOT ISBLANK ( s ), FORMAT ( INT ( s / 60 ), "0" ) & ":" & FORMAT ( MOD ( s, 60 ), "00" ) )
+
+// ---------- Time intelligence (requires dim_date marked as date table) -------
+
+[Offered (prev day)] =
+    CALCULATE ( [Offered], DATEADD ( 'dim_date'[calendar_date], -1, DAY ) )
+
+[Offered DoD %] =
+    DIVIDE ( [Offered] - [Offered (prev day)], [Offered (prev day)] )
+
+[Service Level 7d Rolling] =
+    CALCULATE (
+        [Service Level],
+        DATESINPERIOD ( 'dim_date'[calendar_date], MAX ( 'dim_date'[calendar_date] ), -7, DAY )
+    )
+
+// ---------- Parity check measure (should always be 0) ------------------------
+// Compares the fact-based KPI with the pre-aggregated kpi_daily table.
+// Useful as a card on a hidden "data-quality" page.
+
+[Parity: Service Level Diff] =
+    VAR fromFact = [Service Level]
+    VAR fromAgg =
+        DIVIDE ( SUM ( 'kpi_daily'[answered_within_sl] ), SUM ( 'kpi_daily'[offered] ) )
+    RETURN ROUND ( fromFact - fromAgg, 9 )
