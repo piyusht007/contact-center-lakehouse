@@ -25,38 +25,42 @@ flowchart TB
     PBI["📊 Power BI"]
     V["✅ validate / pytest parity"]
 
-    G -->|"W: _write_jsonl()"| L
+    G -->|"W: _write_jsonl()<br/>⚙ Python json"| L
     G -->|"W: manifest.json"| M
-    L -->|"R: ingest_bronze()<br/>W: bronze_events · overwrite"| B
-    B -->|"R: silver_events.sql<br/>W: silver_events · overwrite"| S
-    S -->|"R: fact_session.sql<br/>W: fact_session · overwrite"| GD
-    GD -->|"R: kpi_daily.sql<br/>W: kpi_daily · overwrite"| K
-    K -->|"R: cmd_export()<br/>W: export/*.parquet"| PBI
-    K -->|"R: cmd_validate()"| V
+    L -->|"R: ingest_bronze()<br/>W: bronze_events · overwrite<br/>⚙ DuckDB read_json → delta-rs<br/>⚙ Spark read.json → delta-spark"| B
+    B -->|"R: silver_events.sql<br/>W: silver_events · overwrite<br/>⚙ DuckDB → delta-rs<br/>⚙ Spark SQL → delta-spark"| S
+    S -->|"R: fact_session.sql<br/>W: fact_session · overwrite<br/>⚙ DuckDB → delta-rs<br/>⚙ Spark SQL → delta-spark"| GD
+    GD -->|"R: kpi_daily.sql<br/>W: kpi_daily · overwrite<br/>⚙ same as above"| K
+    K -->|"R: cmd_export()<br/>W: export/*.parquet<br/>⚙ delta-rs → pandas"| PBI
+    K -->|"R: cmd_validate()<br/>⚙ delta-rs → pandas"| V
     S -->|"R: kpis_from_silver()"| V
     M -->|"R: parity tests"| V
 ```
 
 Legend: **R** is the component that reads the upstream table or path. **W** is
-the target it writes, with the write mode. The table below lists every hop.
+the target it writes, with the write mode. **⚙** is the engine or library that
+does the work (local engine first, then Spark). The table below lists every hop.
 
 **Reader / writer per hop** (all lake writes: `LocalEngine._materialize` →
 `write_deltalake(mode="overwrite", schema_mode="overwrite")`, or
 `SparkEngine._materialize` → `df.write.format("delta").mode("overwrite")`):
 
-| Hop | Reader (R) — example | Writer (W) — target · mode |
-|---|---|---|
-| generator → landing | `generator.generate()` (in-memory simulation) | `_write_jsonl()` → `landing/events/ingest_date=YYYY-MM-DD/events.jsonl`, `landing/reference/{agents,queues}.jsonl` · file overwrite |
-| landing → bronze | `ingest_bronze()` reads `events/*/*.jsonl` (DuckDB `read_json` / Spark `spark.read.json`) | `bronze_events` · overwrite, partitioned by `ingest_date`; `bronze_agents`, `bronze_queues` · overwrite |
-| bronze → silver | `silver_events.sql`, `silver_quarantine.sql` read `bronze_events`; `silver_agents.sql` / `silver_queues.sql` read `bronze_agents` / `bronze_queues` | `silver_events`, `silver_quarantine`, `silver_agents`, `silver_queues` · overwrite |
-| silver → silver | `silver_sessions.sql` reads `silver_events` LEFT JOIN `silver_queues`; `silver_conversations.sql` reads `silver_events` + `silver_sessions` | `silver_sessions`, `silver_conversations` · overwrite |
-| silver → gold | `fact_session.sql` reads `silver_sessions` LEFT JOIN `silver_conversations`; `dim_agent.sql` reads `silver_agents` | `fact_session`, `fact_conversation`, `dim_*` · overwrite |
-| gold → gold | `kpi_daily.sql` reads `fact_session` | `kpi_daily` · overwrite |
-| gold → consumers | `cmd_export()` / `cmd_validate()` read gold via `deltalake.DeltaTable` | `export/*.parquet` (Power BI Desktop) |
+| Hop | Reader (R) — example | Writer (W) — target · mode | ⚙ Engine: local · spark |
+|---|---|---|---|
+| generator → landing | `generator.generate()` (in-memory simulation) | `_write_jsonl()` → `landing/events/ingest_date=YYYY-MM-DD/events.jsonl`, `landing/reference/{agents,queues}.jsonl` · file overwrite | Python (`random`, `json`), same for both |
+| landing → bronze | `ingest_bronze()` reads `events/*/*.jsonl` (DuckDB `read_json` / Spark `spark.read.json`) | `bronze_events` · overwrite, partitioned by `ingest_date`; `bronze_agents`, `bronze_queues` · overwrite | DuckDB `read_json` → Arrow → delta-rs `write_deltalake` · Spark `read.json` → delta-spark `save` |
+| bronze → silver | `silver_events.sql`, `silver_quarantine.sql` read `bronze_events`; `silver_agents.sql` / `silver_queues.sql` read `bronze_agents` / `bronze_queues` | `silver_events`, `silver_quarantine`, `silver_agents`, `silver_queues` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| silver → silver | `silver_sessions.sql` reads `silver_events` LEFT JOIN `silver_queues`; `silver_conversations.sql` reads `silver_events` + `silver_sessions` | `silver_sessions`, `silver_conversations` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| silver → gold | `fact_session.sql` reads `silver_sessions` LEFT JOIN `silver_conversations`; `dim_agent.sql` reads `silver_agents` | `fact_session`, `fact_conversation`, `dim_*` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| gold → gold | `kpi_daily.sql` reads `fact_session` | `kpi_daily` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| gold → consumers | `cmd_export()` / `cmd_validate()` read gold via `deltalake.DeltaTable` | `export/*.parquet` (Power BI Desktop) | delta-rs `to_pandas()` → pandas (`reference.py`, `to_parquet`), same for both |
 
 After each write the engine re-reads the persisted Delta table and registers it
-under its table name (DuckDB `con.register` / Spark temp view), so the next SQL
-step's `FROM silver_events` reads exactly what was committed.
+under its table name, so the next SQL
+step's `FROM silver_events` reads exactly what was committed. Local:
+delta-rs `DeltaTable(...).to_pyarrow_table()` → DuckDB `con.register` (an Arrow
+handoff, not `delta_scan`). Spark: `spark.read.format("delta").load(...)` →
+`createOrReplaceTempView`.
 
 Step-by-step **sequence diagrams** (end-to-end `all`, re-runs, DuckDB vs Spark):
 [`pipeline_flows.md`](pipeline_flows.md).
