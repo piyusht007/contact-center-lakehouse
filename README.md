@@ -39,42 +39,74 @@ tests** that recompute every KPI independently and fail CI if gold disagrees.
 
 ## Architecture
 
+Every edge is labelled with who **reads (R)** and who **writes (W)**, using a real
+example from the code. All lake writes go through the engine's `_materialize()`
+and use **overwrite** (full refresh, no `MERGE` yet).
+
 ```mermaid
 flowchart LR
     subgraph SRC["Synthetic source"]
-        G["generator.py<br/>seeded simulation"] --> L[("landing/<br/>events/*.jsonl<br/>reference/*.jsonl")]
-        G --> M[["manifest.json<br/>ground-truth KPIs"]]
+        G["generator.generate()"]
+        L[("landing/<br/>events/ingest_date=*/<br/>reference/*.jsonl")]
+        M[["manifest.json<br/>ground truth"]]
     end
 
-    subgraph LAKE["Delta Lake (lake/)"]
+    subgraph LAKE["Delta Lake · lake/"]
+        B["🥉 Bronze<br/>bronze_events<br/>bronze_agents · bronze_queues"]
+        S["🥈 Silver<br/>silver_events · silver_quarantine<br/>silver_sessions · silver_conversations<br/>silver_agents · silver_queues"]
+        GD["🥇 Gold<br/>fact_session · fact_conversation<br/>dim_agent · dim_queue · dim_date"]
+        K["🥇 kpi_daily"]
+    end
+
+    ENG{{"Engine: Local (DuckDB + delta-rs)<br/>or Spark (PySpark + delta-spark)<br/>runs the same sql/**/*.sql"}}
+
+    G -->|"W: _write_jsonl()<br/>one file per ingest_date"| L
+    G -->|"W: manifest.json"| M
+    L -->|"R: ingest_bronze() reads events/*/*.jsonl<br/>W: bronze_events · overwrite · partitionBy ingest_date"| B
+    B -->|"R: silver_events.sql reads bronze_events<br/>W: silver_events · overwrite (dedup event_id)"| S
+    S -->|"R: fact_session.sql reads silver_sessions LEFT JOIN silver_conversations<br/>W: fact_session · overwrite"| GD
+    GD -->|"R: kpi_daily.sql reads fact_session<br/>W: kpi_daily · overwrite"| K
+    ENG -.->|"executes STEPS in order"| LAKE
+
+    K -->|"R: cmd_export() · W: export/*.parquet"| PBI["📊 Power BI"]
+    K -->|"R: cmd_validate() reads kpi_daily"| V["✅ validate / pytest parity"]
+    S -->|"R: reference.kpis_from_silver()"| V
+    M -->|"R: test_gold_matches_generator_ground_truth"| V
+
+    subgraph LEG["Legend"]
         direction LR
-        B["🥉 Bronze<br/>bronze_events (partitioned by ingest_date)<br/>bronze_agents · bronze_queues"]
-        S["🥈 Silver<br/>silver_events (typed, deduped)<br/>silver_quarantine<br/>silver_sessions · silver_conversations<br/>silver_agents · silver_queues"]
-        GD["🥇 Gold<br/>fact_session · fact_conversation<br/>dim_agent · dim_queue · dim_date<br/>kpi_daily"]
-        B --> S --> GD
+        LR1["R: reader · component + source table/path"]
+        LW1["W: writer · target table/path + write mode"]
     end
-
-    L -->|"ingest (append-only, + lineage cols)"| B
-    SQL{{"sql/silver/*.sql<br/>sql/gold/*.sql<br/>(shared, portable)"}} -.-> S
-    SQL -.-> GD
-
-    subgraph ENG["Engines (same SQL)"]
-        E1["Local: DuckDB + delta-rs"]
-        E2["Spark: PySpark + delta-spark"]
-    end
-    ENG -.executes.-> LAKE
-
-    GD --> PBI["📊 Power BI<br/>Direct Lake / Delta connector / Parquet"]
-    GD --> T["✅ pytest parity + DQ"]
-    M --> T
 ```
+
+**Reader / writer per hop** (all lake writes: `LocalEngine._materialize` →
+`write_deltalake(mode="overwrite", schema_mode="overwrite")`, or
+`SparkEngine._materialize` → `df.write.format("delta").mode("overwrite")`):
+
+| Hop | Reader (R) — example | Writer (W) — target · mode |
+|---|---|---|
+| generator → landing | `generator.generate()` (in-memory simulation) | `_write_jsonl()` → `landing/events/ingest_date=YYYY-MM-DD/events.jsonl`, `landing/reference/{agents,queues}.jsonl` · file overwrite |
+| landing → bronze | `ingest_bronze()` reads `events/*/*.jsonl` (DuckDB `read_json` / Spark `spark.read.json`) | `bronze_events` · overwrite, partitioned by `ingest_date`; `bronze_agents`, `bronze_queues` · overwrite |
+| bronze → silver | `silver_events.sql`, `silver_quarantine.sql` read `bronze_events`; `silver_agents.sql` / `silver_queues.sql` read `bronze_agents` / `bronze_queues` | `silver_events`, `silver_quarantine`, `silver_agents`, `silver_queues` · overwrite |
+| silver → silver | `silver_sessions.sql` reads `silver_events` LEFT JOIN `silver_queues`; `silver_conversations.sql` reads `silver_events` + `silver_sessions` | `silver_sessions`, `silver_conversations` · overwrite |
+| silver → gold | `fact_session.sql` reads `silver_sessions` LEFT JOIN `silver_conversations`; `dim_agent.sql` reads `silver_agents` | `fact_session`, `fact_conversation`, `dim_*` · overwrite |
+| gold → gold | `kpi_daily.sql` reads `fact_session` | `kpi_daily` · overwrite |
+| gold → consumers | `cmd_export()` / `cmd_validate()` read gold via `deltalake.DeltaTable` | `export/*.parquet` (Power BI Desktop) |
+
+After each write the engine re-reads the persisted Delta table and registers it
+under its table name (DuckDB `con.register` / Spark temp view), so the next SQL
+step's `FROM silver_events` reads exactly what was committed.
+
+Step-by-step **sequence diagrams** (end-to-end `all`, re-runs, DuckDB vs Spark):
+[`docs/pipeline_flows.md`](docs/pipeline_flows.md).
 
 ### Layers
 
 | Layer | Purpose | Key rules |
 |---|---|---|
 | **Landing** | Raw JSON lines as delivered by the "platform" | Partitioned by delivery date (`ingest_date=`) |
-| **Bronze** | Faithful, append-only copy + lineage (`_source_file`, `_loaded_at`) | No business logic; strings kept as strings |
+| **Bronze** | Faithful copy of the whole (append-only) landing zone + lineage (`_source_file`, `_loaded_at`); rebuilt each run | No business logic; strings kept as strings |
 | **Silver** | Clean, conformed entities | Type casting, validation → `silver_quarantine`, dedup on `event_id` (earliest delivery wins), latest-record-wins reference data, sessionization, durations |
 | **Gold** | Star schema for BI | Additive 0/1 flags and second counters; `UNASSIGNED` agent member; KPI aggregate stores numerators **and** denominators |
 
@@ -282,6 +314,7 @@ comparison from `<=` to `<` in `silver_sessions.sql` makes three parity tests fa
 contact-center-lakehouse/
 ├── .github/workflows/ci.yml        # ruff + pytest (Linux/Windows), e2e run, Spark job
 ├── docs/event_model.md             # synthetic event model & injected defects
+├── docs/pipeline_flows.md          # sequence diagrams: `all`, re-runs, DuckDB vs Spark
 ├── powerbi/
 │   ├── measures.dax                # DAX measure library
 │   └── semantic_model.md           # semantic model description
