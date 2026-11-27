@@ -39,7 +39,7 @@ sequenceDiagram
     participant SV as silver_events<br/>_quarantine<br/>_queues · _agents<br/>_sessions<br/>_conversations
     end
     box rgba(218,165,32,0.20) 🥇 Gold
-    participant GD as dim_date<br/>dim_queue · dim_agent<br/>fact_session<br/>fact_conversation<br/>kpi_daily
+    participant GD as dim_date<br/>dim_queue<br/>dim_agent<br/>fact_session<br/>fact_conversation<br/>kpi_daily
     end
     CLI->>GEN: Python:<br/>generate(cfg)
     GEN->>LND: Python json:<br/>W events.jsonl<br/>per ingest_date
@@ -104,7 +104,7 @@ sequenceDiagram
     participant SV as silver_events<br/>_quarantine<br/>_queues · _agents<br/>_sessions<br/>_conversations
     end
     box rgba(218,165,32,0.20) 🥇 Gold
-    participant GD as dim_date<br/>dim_queue · dim_agent<br/>fact_session<br/>fact_conversation<br/>kpi_daily
+    participant GD as dim_date<br/>dim_queue<br/>dim_agent<br/>fact_session<br/>fact_conversation<br/>kpi_daily
     end
     U->>GEN: generate (same seed)
     GEN->>LND: Python json:<br/>rewrite events.jsonl
@@ -159,7 +159,7 @@ sequenceDiagram
     participant SV as silver_events<br/>_quarantine<br/>_queues · _agents<br/>_sessions<br/>_conversations
     end
     box rgba(218,165,32,0.20) 🥇 Gold
-    participant GD as dim_date<br/>dim_queue · dim_agent<br/>fact_session<br/>fact_conversation<br/>kpi_daily
+    participant GD as dim_date<br/>dim_queue<br/>dim_agent<br/>fact_session<br/>fact_conversation<br/>kpi_daily
     end
     alt --engine local
         CLI->>DDB: LocalEngine.run()
