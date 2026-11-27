@@ -1,0 +1,645 @@
+"""Build the README diagrams as hand-laid-out SVG (light + dark variants).
+
+Run from the repo root:  python docs/diagrams/build_svgs.py
+Numbers in the example diagrams come from `python -m cclakehouse all` (seed 42).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+OUT = Path(__file__).parent
+
+SANS = (
+    "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, "
+    "sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji'"
+)
+MONO = "ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace"
+
+THEMES = {
+    "light": {
+        "bg": "#ffffff",
+        "border": "#d0d7de",
+        "fg": "#1f2328",
+        "muted": "#59636e",
+        "card": "#ffffff",
+        "stroke": "#d0d7de",
+        "arrow": "#59636e",
+        "landing": ("#f0f3f6", "#6e7781"),
+        "bronze": ("#fbeee2", "#b5651d"),
+        "silver": ("#eef2f6", "#5b6b80"),
+        "gold": ("#fff4cc", "#a6780a"),
+        "serve": ("#e6f4ea", "#1a7f37"),
+        "blue": ("#e7f0fd", "#0969da"),
+        "red": ("#ffebe9", "#cf222e"),
+    },
+    "dark": {
+        "bg": "#0d1117",
+        "border": "#30363d",
+        "fg": "#e6edf3",
+        "muted": "#9198a1",
+        "card": "#0d1117",
+        "stroke": "#3d444d",
+        "arrow": "#9198a1",
+        "landing": ("#161b22", "#8b949e"),
+        "bronze": ("#2b1d11", "#e0915a"),
+        "silver": ("#19212b", "#a5b6cc"),
+        "gold": ("#2a2310", "#e3b341"),
+        "serve": ("#0f2419", "#3fb950"),
+        "blue": ("#0c2140", "#58a6ff"),
+        "red": ("#3a1418", "#ff7b72"),
+    },
+}
+
+
+class Svg:
+    def __init__(self, w: int, h: int, t: dict, title: str):
+        self.w, self.h, self.t = w, h, t
+        self.parts: list[str] = []
+        self.title = title
+
+    def add(self, s: str) -> None:
+        self.parts.append(s)
+
+    def rect(self, x, y, w, h, fill, stroke=None, rx=10, sw=1.5, dash=None):
+        st = f' stroke="{stroke}" stroke-width="{sw}"' if stroke else ""
+        da = f' stroke-dasharray="{dash}"' if dash else ""
+        self.add(
+            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" fill="{fill}"{st}{da}/>'
+        )
+
+    def text(self, x, y, s, size=14, weight=400, fill=None, anchor="start", mono=False):
+        fam = MONO if mono else SANS
+        self.add(
+            f'<text x="{x}" y="{y}" font-family="{escape(fam, {chr(39): "&apos;"})}" '
+            f'font-size="{size}" font-weight="{weight}" fill="{fill or self.t["fg"]}" '
+            f'text-anchor="{anchor}" xml:space="preserve">{escape(s)}</text>'
+        )
+
+    def lines(self, x, y, items, size=14, lh=20, anchor="start", fill=None):
+        """items: str (sans) or (str, dict(mono/weight/fill))."""
+        for i, it in enumerate(items):
+            s, kw = (it, {}) if isinstance(it, str) else it
+            self.text(
+                x,
+                y + i * lh,
+                s,
+                size=kw.get("size", size),
+                weight=kw.get("weight", 400),
+                fill=kw.get("fill", fill),
+                anchor=anchor,
+                mono=kw.get("mono", False),
+            )
+
+    def arrow(self, x1, y1, x2, y2, color=None, label=None, lx=None, ly=None):
+        c = color or self.t["arrow"]
+        self.add(
+            f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{c}" stroke-width="2" '
+            f'marker-end="url(#ah)"/>'
+        )
+        if label:
+            self.text(
+                lx if lx is not None else (x1 + x2) / 2,
+                ly if ly is not None else (y1 + y2) / 2 - 6,
+                label,
+                size=13,
+                fill=self.t["muted"],
+                anchor="middle",
+            )
+
+    def path_arrow(self, d, color=None):
+        c = color or self.t["arrow"]
+        self.add(f'<path d="{d}" fill="none" stroke="{c}" stroke-width="2" marker-end="url(#ah)"/>')
+
+    def badge(self, cx, cy, n, color, r=13):
+        self.add(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{color}"/>')
+        self.text(cx, cy + 5, str(n), size=14, weight=700, fill=self.t["bg"], anchor="middle")
+
+    def header(self, title, subtitle):
+        self.text(24, 38, title, size=21, weight=700)
+        self.text(24, 62, subtitle, size=14, fill=self.t["muted"])
+
+    def render(self) -> str:
+        t = self.t
+        return (
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
+            f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{escape(self.title)}">\n'
+            f"<title>{escape(self.title)}</title>\n"
+            f'<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
+            f'markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" '
+            f'fill="{t["arrow"]}"/></marker></defs>\n'
+            f'<rect x="0.75" y="0.75" width="{self.w - 1.5}" height="{self.h - 1.5}" rx="14" '
+            f'fill="{t["bg"]}" stroke="{t["border"]}" stroke-width="1.5"/>\n'
+            + "\n".join(self.parts)
+            + "\n</svg>\n"
+        )
+
+
+def layer_card(s: Svg, x, y, w, h, key, title, body, size=14):
+    band, accent = s.t[key]
+    s.rect(x, y, w, h, band, accent, rx=12)
+    s.add(f'<rect x="{x}" y="{y}" width="{w}" height="6" rx="3" fill="{accent}"/>')
+    s.text(x + w / 2, y + 32, title, size=16, weight=700, anchor="middle")
+    s.lines(x + w / 2, y + 58, body, size=size, anchor="middle")
+
+
+# --------------------------------------------------------------------------- 1
+def big_picture(t: dict) -> Svg:
+    s = Svg(960, 500, t, "Big picture: contact-center events to trustworthy KPIs")
+    s.header(
+        "The big picture",
+        "Messy contact-center events in  →  trustworthy daily KPIs out, proven by tests",
+    )
+    w, y, h = 160, 92, 210
+    xs = [20, 210, 400, 590, 780]
+    cards = [
+        (
+            "blue",
+            "📞 Calls & chats",
+            [
+                "Voice calls and chats",
+                "6 queues · 30 agents",
+                "transfers, hang-ups,",
+                "surveys",
+                ("synthetic, seeded", {"fill": t["muted"]}),
+            ],
+        ),
+        (
+            "landing",
+            "📥 Raw events",
+            [
+                "JSON lines, one",
+                "folder per day",
+                ("⚠ duplicates", {"fill": t["red"][1]}),
+                ("⚠ late arrivals", {"fill": t["red"][1]}),
+                ("⚠ junk rows", {"fill": t["red"][1]}),
+            ],
+        ),
+        (
+            "bronze",
+            "🥉 Bronze",
+            [
+                "Exact copy of",
+                "every raw row",
+                "+ which file",
+                "+ when loaded",
+                ("“what arrived”", {"fill": t["muted"]}),
+            ],
+        ),
+        (
+            "silver",
+            "🥈 Silver",
+            [
+                "Typed and checked",
+                "Duplicates removed",
+                "Junk → quarantine",
+                "Calls split into",
+                "queue legs",
+            ],
+        ),
+        (
+            "gold",
+            "🥇 Gold",
+            [
+                "Star schema:",
+                "facts + dimensions",
+                "kpi_daily per",
+                "day × queue × channel",
+                ("“what to report”", {"fill": t["muted"]}),
+            ],
+        ),
+    ]
+    for x, (k, title, body) in zip(xs, cards, strict=True):
+        layer_card(s, x, y, w, h, k, title, body)
+    for i in range(4):
+        x1, x2 = xs[i] + w, xs[i + 1]
+        s.arrow(x1 + 2, y + h / 2, x2 - 2, y + h / 2)
+        s.badge((x1 + x2) / 2, y + h / 2 - 26, i + 1, t[cards[i + 1][0]][1])
+    # row 2
+    y2 = 360
+    sb, sa = t["serve"]
+    s.rect(210, y2, 540, 92, sb, sa, rx=12)
+    s.text(232, y2 + 32, "✅ Parity tests", size=16, weight=700)
+    s.lines(
+        232,
+        y2 + 56,
+        [
+            "Recompute every KPI three independent ways (from silver timestamps,",
+            "the generator’s ground truth, BI-style roll-ups). Any mismatch fails CI.",
+        ],
+        size=14,
+    )
+    bb, ba = t["blue"]
+    s.rect(780, y2, 160, 92, bb, ba, rx=12)
+    s.text(860, y2 + 32, "📊 Power BI", size=16, weight=700, anchor="middle")
+    s.lines(860, y2 + 56, ["AHT · ASA · SL", "abandon · CSAT"], size=14, anchor="middle")
+    gx = 860
+    s.arrow(gx, y + h + 2, gx, y2 - 2)
+    s.badge(gx + 22, (y + h + y2) / 2, 5, t["serve"][1])
+    s.path_arrow(f"M {xs[4] + 30} {y + h + 2} L {xs[4] + 30} 332 L 480 332 L 480 {y2 - 3}")
+    s.text(
+        24,
+        482,
+        "Bronze = what arrived  ·  Silver = what really happened  ·  Gold = what we report.  "
+        "Numbered circles = the 5 pipeline steps below.",
+        size=13,
+        fill=t["muted"],
+    )
+    return s
+
+
+# --------------------------------------------------------------------------- 2
+def five_steps(t: dict) -> Svg:
+    rows = [
+        (
+            "blue",
+            "Generate",
+            ("generator.py", {"mono": True, "size": 13}),
+            ["Seed 42 · 14 days", "400 conversations/day", "30 agents · 6 queues"],
+            [
+                "Simulates each call or chat:",
+                "queue → answer → talk →",
+                "transfer or hang up → wrap-up.",
+                "Adds duplicates, late and",
+                "malformed events on purpose.",
+            ],
+            [
+                ("landing/events/", {"mono": True, "size": 13}),
+                ("  ingest_date=*/", {"mono": True, "size": 13}),
+                "agents + queues JSONL",
+                ("manifest.json", {"mono": True, "size": 13}),
+                "  = the true answers",
+            ],
+        ),
+        (
+            "bronze",
+            "Ingest → Bronze",
+            ("ingest_bronze()", {"mono": True, "size": 13}),
+            ["Every landing file,", "all days, on every run"],
+            [
+                "Copy each row as it is.",
+                "Keep values as text.",
+                "Add _source_file and",
+                "_loaded_at (lineage).",
+                "No business rules.",
+            ],
+            [
+                ("bronze_events", {"mono": True, "size": 13}),
+                ("bronze_agents", {"mono": True, "size": 13}),
+                ("bronze_queues", {"mono": True, "size": 13}),
+                ("37,618 event rows", {"fill": t["muted"]}),
+            ],
+        ),
+        (
+            "silver",
+            "Clean → Silver",
+            ("sql/silver/*.sql", {"mono": True, "size": 13}),
+            [("bronze_* tables", {"mono": True, "size": 13})],
+            [
+                "Cast types and validate.",
+                "Bad rows → quarantine.",
+                "Same event_id twice → keep",
+                "the earliest delivery.",
+                "Build sessions + conversations.",
+            ],
+            [
+                ("silver_events  37,168", {"mono": True, "size": 13}),
+                ("silver_quarantine  74", {"mono": True, "size": 13}),
+                ("silver_sessions  6,224", {"mono": True, "size": 13}),
+                ("silver_conversations", {"mono": True, "size": 13}),
+                ("  5,608 (+ agents, queues)", {"size": 13}),
+            ],
+        ),
+        (
+            "gold",
+            "Model → Gold",
+            ("sql/gold/*.sql", {"mono": True, "size": 13}),
+            [("silver_* tables", {"mono": True, "size": 13})],
+            [
+                "Star schema for reporting:",
+                "facts with 0/1 flags and",
+                "second counters, dimensions.",
+                "kpi_daily keeps sums AND",
+                "ratios per day×queue×channel.",
+            ],
+            [
+                ("fact_session", {"mono": True, "size": 13}),
+                ("fact_conversation", {"mono": True, "size": 13}),
+                ("dim_agent/queue/date", {"mono": True, "size": 13}),
+                ("kpi_daily  84 rows", {"mono": True, "size": 13}),
+            ],
+        ),
+        (
+            "serve",
+            "Check & serve",
+            ("validate · kpis · export", {"mono": True, "size": 13}),
+            ["Gold + silver tables", ("manifest.json", {"mono": True, "size": 13})],
+            [
+                "Recompute every KPI",
+                "independently and compare.",
+                "Mismatch → exit 1, CI red.",
+                "Print the KPI summary.",
+                "Export Parquet for BI.",
+            ],
+            [
+                "✅ 0 mismatches",
+                "KPI summary table",
+                ("export/*.parquet", {"mono": True, "size": 13}),
+                "→ 📊 Power BI",
+            ],
+        ),
+    ]
+    rh, gap, top = 134, 14, 120
+    s = Svg(960, top + len(rows) * (rh + gap) + 40, t, "The pipeline in five steps")
+    s.header(
+        "The pipeline in 5 steps",
+        "One command runs them all:  python -m cclakehouse all   (counts below: seed 42, defaults)",
+    )
+    cx = [(20, 200), (236, 196), (452, 266), (738, 190)]
+    for col, (x, _w) in zip(["STEP", "GOES IN", "WHAT HAPPENS", "COMES OUT"], cx, strict=True):
+        s.text(x + 8, top - 14, col, size=13, weight=700, fill=t["muted"])
+    for i, (k, name, code, ins, what, outs) in enumerate(rows):
+        y = top + i * (rh + gap)
+        band, accent = t[k]
+        s.rect(20, y, 920, rh, band, accent, rx=12)
+        s.add(f'<rect x="20" y="{y}" width="7" height="{rh}" rx="3" fill="{accent}"/>')
+        s.badge(52, y + 30, i + 1, accent, r=15)
+        s.text(76, y + 36, name, size=17, weight=700)
+        s.lines(40, y + 66, [code], size=13)
+        for j, (items, (x, w)) in enumerate(zip([ins, what, outs], cx[1:], strict=True)):
+            s.rect(x, y + 10, w, rh - 20, t["card"], t["stroke"], rx=8, sw=1)
+            s.lines(x + 12, y + 36, items, size=14, lh=19)
+            if j < 2:
+                nx = cx[j + 2][0]
+                s.arrow(x + w + 2, y + rh / 2, nx - 2, y + rh / 2)
+    s.text(
+        24,
+        s.h - 16,
+        "Every run is a full refresh: each table is overwritten (no MERGE / incremental "
+        "loading yet — see Roadmap).",
+        size=13,
+        fill=t["muted"],
+    )
+    return s
+
+
+# --------------------------------------------------------------------------- 3
+def one_call(t: dict) -> Svg:
+    s = Svg(960, 1044, t, "Follow one phone call through the pipeline")
+    s.header(
+        "Follow one phone call through the pipeline",
+        "Real rows from the seed-42 run · conversation 5e8346d9… · times in UTC",
+    )
+    bb, ba = t["blue"]
+    s.rect(20, 82, 920, 66, bb, ba, rx=12)
+    s.lines(
+        40,
+        108,
+        [
+            "📞 A customer calls Tech Support, waits 18 s, talks to agent A-027 for 15 min and is transferred to Billing.",  # noqa: E501
+            "Waits 16 s, agent A-013 resolves it, customer rates the call 3 / 5. One event was delivered twice.",  # noqa: E501
+        ],
+        size=14,
+    )
+
+    def band(y, h, key, title, note):
+        b, a = t[key]
+        s.rect(20, y, 920, h, b, a, rx=12)
+        s.add(f'<rect x="20" y="{y}" width="7" height="{h}" rx="3" fill="{a}"/>')
+        s.text(40, y + 28, title, size=16, weight=700)
+        s.text(920, y + 28, note, size=13, fill=t["muted"], anchor="end")
+
+    # bronze
+    y = 166
+    band(
+        y,
+        330,
+        "bronze",
+        "🥉 Bronze · bronze_events — 12 rows, copied exactly as delivered",
+        "landing → bronze",
+    )
+    hdr = f"{'event_ts':<9} {'event_type':<21} {'queue':<8} {'agent':<6} {'detail'}"
+    rows = [
+        ("09:15:10", "conversation_started", "Q-TEC-V", "", ""),
+        ("09:15:10", "session_queued", "Q-TEC-V", "", "leg 1 starts waiting"),
+        ("09:15:28", "agent_answered", "Q-TEC-V", "A-027", "waited 18 s"),
+        ("09:30:28", "session_ended", "Q-TEC-V", "A-027", "end_reason = transferred"),
+        ("09:30:28", "session_queued", "Q-BIL-V", "", "leg 2 starts waiting"),
+        ("09:30:44", "agent_answered", "Q-BIL-V", "A-013", "waited 16 s"),
+        ("09:31:24", "wrapup_completed", "Q-TEC-V", "A-027", ""),
+        ("09:35:30", "session_ended", "Q-BIL-V", "A-013", "end_reason = completed"),
+        ("09:35:30", "conversation_ended", "", "", "outcome = resolved"),
+        ("09:36:00", "survey_submitted", "", "", "csat_score = 3"),
+        ("09:36:45", "wrapup_completed", "Q-BIL-V", "A-013", "delivered 09:38:41"),
+        ("09:36:45", "wrapup_completed", "Q-BIL-V", "A-013", "delivered 09:40:50  ← same event_id"),
+    ]
+    s.rect(40, y + 42, 880, 274, t["card"], t["stroke"], rx=8, sw=1)
+    s.text(56, y + 64, hdr, size=13, weight=700, mono=True, fill=t["muted"])
+    for i, (ts, et, q, a, d) in enumerate(rows):
+        ry = y + 86 + i * 19
+        dup = i == 11
+        if dup:
+            rb, ra = t["red"]
+            s.rect(48, ry - 14, 864, 19, rb, None, rx=4)
+        s.text(
+            56,
+            ry,
+            f"{ts:<9} {et:<21} {q:<8} {a:<6} {d}",
+            size=13,
+            mono=True,
+            fill=t["red"][1] if dup else None,
+        )
+
+    # silver
+    y = 514
+    band(
+        y,
+        232,
+        "silver",
+        "🥈 Silver — cleaned, de-duplicated, split into queue legs",
+        "bronze → silver",
+    )
+    s.rect(40, y + 42, 880, 34, t["card"], t["stroke"], rx=8, sw=1)
+    s.text(
+        56,
+        y + 64,
+        "silver_events: 11 rows — the duplicate wrap-up is dropped (earliest delivery, "
+        "09:38:41, wins)",
+        size=14,
+    )
+    s.rect(40, y + 86, 880, 90, t["card"], t["stroke"], rx=8, sw=1)
+    s.text(56, y + 106, "silver_sessions  (one row per queue leg)", size=14, weight=700)
+    sh = f"{'leg':<4}{'queue':<9}{'agent':<7}{'wait':>6}{'talk':>7}{'wrap':>6}{'handle':>8}  end_reason"  # noqa: E501
+    s.text(56, y + 128, sh, size=13, weight=700, mono=True, fill=t["muted"])
+    s.text(
+        56,
+        y + 147,
+        f"{'1':<4}{'Q-TEC-V':<9}{'A-027':<7}{'18s':>6}{'900s':>7}{'56s':>6}{'956s':>8}  transferred",  # noqa: E501
+        size=13,
+        mono=True,
+    )
+    s.text(
+        56,
+        y + 166,
+        f"{'2':<4}{'Q-BIL-V':<9}{'A-013':<7}{'16s':>6}{'286s':>7}{'75s':>6}{'361s':>8}  completed",
+        size=13,
+        mono=True,
+    )
+    s.rect(40, y + 186, 880, 34, t["card"], t["stroke"], rx=8, sw=1)
+    s.text(
+        56,
+        y + 208,
+        "silver_conversations: 1 row — 2 sessions · 1 transfer · outcome resolved · "
+        "CSAT 3 (credited to the final leg)",
+        size=14,
+    )
+
+    # gold
+    y = 764
+    band(y, 182, "gold", "🥇 Gold — flags you can add up, then daily KPIs", "silver → gold")
+    s.rect(40, y + 42, 880, 62, t["card"], t["stroke"], rx=8, sw=1)
+    gh = f"{'fact_session':<13}{'answered':>9}{'transferred':>12}{'within_SL':>10}{'final':>6}{'csat':>5}"  # noqa: E501
+    s.text(56, y + 62, gh + "   SL rule", size=13, weight=700, mono=True, fill=t["muted"])
+    s.text(
+        56,
+        y + 80,
+        f"{'leg 1':<13}{'1':>9}{'1':>12}{'1':>10}{'0':>6}{'–':>5}   18 s ≤ 30 s (Tech)",
+        size=13,
+        mono=True,
+    )
+    s.text(
+        56,
+        y + 97,
+        f"{'leg 2':<13}{'1':>9}{'0':>12}{'1':>10}{'1':>6}{'3':>5}   16 s ≤ 20 s (Billing)",
+        size=13,
+        mono=True,
+    )
+    s.rect(40, y + 112, 880, 58, t["card"], t["stroke"], rx=8, sw=1)
+    s.text(
+        56,
+        y + 134,
+        "kpi_daily  2026-01-07 · Q-BIL-V · voice:  offered 101 · answered 96 · "
+        "AHT 434.7 s · SL 0.842",
+        size=13,
+        mono=True,
+    )
+    s.text(
+        56,
+        y + 156,
+        "leg 2 is one of the 101 offered sessions; leg 1 counts in the Q-TEC-V row",
+        size=14,
+        fill=t["muted"],
+    )
+
+    # serve
+    y = 964
+    sb, sa = t["serve"]
+    s.rect(20, y, 920, 60, sb, sa, rx=12)
+    s.lines(
+        40,
+        y + 25,
+        [
+            "📊 A Power BI report on these tables shows Billing · Voice, 7 Jan: "
+            "service level 84.2 %, AHT ≈ 7 min 15 s.",
+            "✅ The parity tests recompute these same numbers from raw silver timestamps and manifest.json.",  # noqa: E501
+        ],
+        size=14,
+    )
+    return s
+
+
+# --------------------------------------------------------------------------- 4
+def engines(t: dict) -> Svg:
+    s = Svg(960, 400, t, "Same SQL, two engines")
+    s.header("Same SQL, two engines", "Pick with  --engine local  (default)  or  --engine spark")
+    gb, ga = t["silver"]
+    s.rect(20, 100, 200, 220, gb, ga, rx=12)
+    s.text(120, 132, "📄 SQL files", size=16, weight=700, anchor="middle")
+    s.lines(
+        120,
+        160,
+        [
+            ("sql/silver/*.sql", {"mono": True, "size": 13}),
+            ("sql/gold/*.sql", {"mono": True, "size": 13}),
+            "12 steps, run in",
+            "pipeline.STEPS order",
+        ],
+        anchor="middle",
+        lh=22,
+    )
+    s.text(120, 268, "+ bronze ingest", size=14, anchor="middle")
+    s.text(120, 290, "(read JSON lines)", size=13, anchor="middle", fill=t["muted"])
+    s.rect(250, 160, 170, 100, t["card"], t["stroke"], rx=10)
+    s.text(335, 190, "translate()", size=15, weight=700, anchor="middle", mono=True)
+    s.lines(
+        335, 214, ["expands cc_* macros", "for the SQL dialect"], size=13, anchor="middle", lh=18
+    )
+    s.arrow(222, 210, 248, 210)
+    bb, ba = t["blue"]
+    s.rect(460, 86, 240, 116, bb, ba, rx=12)
+    s.text(580, 114, "💻 LocalEngine", size=16, weight=700, anchor="middle")
+    s.lines(
+        580,
+        138,
+        ["DuckDB runs the SQL", "delta-rs writes Delta", "No Java · laptop & CI"],
+        anchor="middle",
+    )
+    ob, oa = t["bronze"]
+    s.rect(460, 222, 240, 116, ob, oa, rx=12)
+    s.text(580, 250, "☁️ SparkEngine", size=16, weight=700, anchor="middle")
+    s.lines(
+        580,
+        274,
+        ["Spark SQL runs the SQL", "Delta Lake writer", "Fabric · Databricks"],
+        anchor="middle",
+    )
+    s.path_arrow("M 422 200 L 440 200 L 440 144 L 457 144")
+    s.path_arrow("M 422 220 L 440 220 L 440 280 L 457 280")
+    s.text(440, 132, "local", size=13, fill=t["muted"], anchor="middle")
+    s.text(440, 304, "spark", size=13, fill=t["muted"], anchor="middle")
+    gdb, gda = t["gold"]
+    s.rect(740, 120, 200, 180, gdb, gda, rx=12)
+    s.text(840, 150, "🗂 Same Delta tables", size=15, weight=700, anchor="middle")
+    s.lines(
+        840,
+        176,
+        [
+            ("lake/bronze/", {"mono": True, "size": 13}),
+            ("lake/silver/", {"mono": True, "size": 13}),
+            ("lake/gold/", {"mono": True, "size": 13}),
+            "overwrite each run",
+            "✅ same validate",
+        ],
+        anchor="middle",
+        lh=21,
+    )
+    s.path_arrow("M 702 144 L 720 144 L 720 190 L 737 190")
+    s.path_arrow("M 702 280 L 720 280 L 720 230 L 737 230")
+    s.text(
+        24,
+        380,
+        "After each write the engine re-reads the table and registers it, so the next SQL step "
+        "reads exactly what was committed.",
+        size=13,
+        fill=t["muted"],
+    )
+    return s
+
+
+def main() -> None:
+    builders = {
+        "big-picture": big_picture,
+        "pipeline-5-steps": five_steps,
+        "one-call-walkthrough": one_call,
+        "engines": engines,
+    }
+    for name, fn in builders.items():
+        for theme, t in THEMES.items():
+            suffix = "" if theme == "light" else "-dark"
+            (OUT / f"{name}{suffix}.svg").write_text(fn(t).render(), encoding="utf-8")
+            print("wrote", f"{name}{suffix}.svg")
+
+
+if __name__ == "__main__":
+    main()
