@@ -5,60 +5,56 @@ These diagrams follow the actual code paths in `cli.py`, `generator.py`,
 For the static view (layers plus reader/writer per hop), see the
 [architecture section of the README](../README.md#architecture).
 
+> GitHub renders each diagram in a lazy-loaded frame, so a diagram can appear
+> blank until you scroll to it. Static PNG copies are in [`diagrams/`](diagrams/):
+> [all run](diagrams/seq-all-run.png), [re-runs](diagrams/seq-rerun.png),
+> [engines](diagrams/seq-engines.png), [architecture](diagrams/architecture.png).
+
 ## 1. End-to-end: `python -m cclakehouse all`
 
-`cmd_all()` runs `generate`, then `run`, then `validate`, then `kpis`, all in one process.
-The default engine is local (DuckDB + delta-rs).
+`cmd_all()` runs `generate`, then `run`, then `validate`, then `kpis`, all in one
+process. The default engine is local (DuckDB + delta-rs).
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor U as User
-    participant CLI as cli.cmd_all
+    participant CLI as cli
     participant GEN as generator
-    participant FS as landing/ + manifest.json
+    participant FS as landing/
     participant ENG as LocalEngine
     participant DDB as DuckDB
-    participant DL as Delta tables (lake/)
-    participant REF as reference.py
+    participant DL as Delta lake/
 
-    U->>CLI: all --days 7 --conversations-per-day 300
-    CLI->>GEN: generate(cfg, data)
-    GEN->>GEN: simulate conversations, inject dupes / malformed
-    GEN->>FS: W: events/ingest_date=*/events.jsonl, reference/*.jsonl
-    GEN->>FS: W: manifest.json (ground-truth KPIs)
+    CLI->>GEN: generate(cfg)
+    GEN->>FS: W: events.jsonl per ingest_date<br/>reference/*.jsonl
+    GEN->>FS: W: manifest.json<br/>(ground truth)
 
     CLI->>ENG: run()
-    loop BRONZE_SOURCES (events, agents, queues)
-        ENG->>DDB: R: read_json(landing/...) + _source_file, _loaded_at
-        ENG->>DL: W: bronze_* (overwrite, events partitioned by ingest_date)
-        DL-->>ENG: re-read persisted table
-        ENG->>DDB: con.register("bronze_*")
+    loop bronze_events, bronze_agents, bronze_queues
+        ENG->>DDB: R: read_json(landing)
+        ENG->>DL: W: bronze_* (overwrite)
+        ENG->>DDB: register re-read table
     end
-    loop STEPS: 6 silver then 6 gold SQL files
-        ENG->>ENG: load_sql(step, "duckdb") expands cc_* macros
-        ENG->>DDB: R: execute SQL (FROM registered tables)
-        ENG->>DL: W: silver_* / fact_* / dim_* / kpi_daily (overwrite)
-        DL-->>ENG: re-read, con.register(step.name)
+    loop 12 STEPS (silver, then gold)
+        ENG->>ENG: load_sql(step)
+        ENG->>DDB: R: run step SQL
+        ENG->>DL: W: step table (overwrite)
+        ENG->>DDB: register re-read table
     end
-    ENG-->>CLI: row counts per table
+    ENG-->>CLI: row counts
 
-    CLI->>DL: validate: R silver_sessions, silver_queues, silver_conversations
-    CLI->>REF: kpis_from_silver(...)
-    REF-->>CLI: expected kpi_daily
+    CLI->>DL: R: silver tables
+    CLI->>CLI: reference.kpis_from_silver()
     CLI->>DL: R: gold kpi_daily
-    CLI->>CLI: outer-merge on keys, compare counts and rates (tol 1e-9)
-    alt mismatches > 0
-        CLI-->>U: {"mismatches": n}, exit 1
+    CLI->>CLI: compare (tol 1e-9)
+    alt mismatches
+        CLI-->>CLI: exit 1
     else parity OK
-        CLI-->>U: {"rows_compared": n, "mismatches": 0}
-        CLI->>DL: kpis: R kpi_daily
-        CLI->>REF: rollup(kpi, ["channel"]) + total
-        CLI-->>U: KPI summary table
+        CLI-->>CLI: rollup, print KPI summary
     end
 ```
 
-## 2. Re-runs (full refresh; no incremental mode yet)
+## 2. Re-runs (full refresh, no incremental mode yet)
 
 The code has no incremental or `MERGE` path; that is on the roadmap. A re-run
 rebuilds every table from the whole landing zone. Because every write uses
@@ -71,59 +67,67 @@ sequenceDiagram
     participant GEN as generator
     participant FS as landing/
     participant ENG as Engine
-    participant DL as Delta tables
+    participant DL as Delta lake/
 
-    Note over FS,DL: State left by a previous run
-    U->>GEN: generate --seed 42 (same config)
-    GEN->>FS: W: rewrite each events.jsonl ("w" mode)
-    Note right of FS: Same seed gives byte-identical files.<br/>Partitions from an earlier, longer run are NOT<br/>deleted, so use a fresh --data dir when shrinking --days.
+    U->>GEN: generate (same seed)
+    GEN->>FS: W: rewrite events.jsonl
+    Note over GEN,FS: Same seed, identical files.<br/>Older extra partitions stay.
     U->>ENG: run
-    ENG->>FS: R: glob events/*/*.jsonl (all partitions, every run)
-    ENG->>DL: W: bronze_* overwrite (new Delta version)
+    ENG->>FS: R: events/*/*.jsonl
+    ENG->>DL: W: bronze_* (overwrite)
     loop each STEP
-        ENG->>DL: R: upstream tables at latest version
-        ENG->>DL: W: overwrite and overwriteSchema (new version)
+        ENG->>DL: R: upstream tables
+        ENG->>DL: W: overwrite (new version)
     end
-    Note over DL: Late or duplicate events are absorbed because<br/>silver dedups on event_id (earliest delivery wins)<br/>and all logic is event-time based.<br/>Older versions stay in _delta_log for time travel.
+    Note over ENG,DL: Silver dedups on event_id.<br/>Old versions stay in _delta_log.
 ```
+
+Same seed gives byte-identical landing files. `generate` does not delete
+`ingest_date=` folders left by an earlier, longer run, so use a fresh `--data`
+directory when you shrink `--days`. Late or duplicate events are absorbed because
+silver keeps the earliest delivery per `event_id` and all logic uses event time.
 
 ## 3. Local (DuckDB) vs Spark engine
 
-Both engines run the same `STEPS` and the same SQL files and write the same
-Delta layout. Only the I/O calls and the dialect macros differ. `validate`
-always reads the Delta tables with delta-rs, so Spark-written tables pass the
-same parity check (this is what the `spark-e2e` CI job does).
+Both engines run the same `STEPS` and SQL files and write the same Delta layout.
+Only the I/O calls and the dialect macros differ. `validate` always reads the
+Delta tables with delta-rs, so Spark-written tables pass the same parity check
+(this is what the `spark-e2e` CI job does).
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant CLI as cli.cmd_run
-    participant P as pipeline.py
+    participant CLI as cli run
     participant E as Engine
-    participant C as Compute
-    participant DL as Delta tables
+    participant P as pipeline
+    participant DL as Delta lake/
 
-    CLI->>E: _engine(--engine).run()
-    alt --engine local
-        E->>C: DuckDB read_json(columns=schema, filename=true)
-        Note right of C: lineage: filename to _source_file
-    else --engine spark
-        E->>C: spark.read.schema(spark_ddl).json(src)
-        Note right of C: lineage: _metadata.file_path to _source_file
+    CLI->>E: run(--engine)
+    alt local
+        E->>E: DuckDB read_json<br/>filename as _source_file
+    else spark
+        E->>E: spark.read.json<br/>_metadata.file_path
     end
-    E->>DL: W: bronze_* (overwrite, partition ingest_date)
+    E->>DL: W: bronze_* (overwrite)
     loop STEPS
         E->>P: load_sql(step, dialect)
-        P-->>E: SQL with cc_epoch_s / cc_iso_dow expanded<br/>(epoch / isodow vs unix_timestamp / weekday+1)
-        E->>C: R: con.sql(sql) or spark.sql(sql)
+        P-->>E: SQL with cc_* macros expanded
         alt local
-            E->>DL: W: write_deltalake(mode="overwrite", schema_mode="overwrite")
-            E->>C: con.register(name, DeltaTable(...).to_pyarrow_table())
+            E->>DL: W: write_deltalake overwrite
+            E->>E: con.register(name)
         else spark
-            E->>DL: W: df.write.format("delta").mode("overwrite").option("overwriteSchema")
-            E->>C: spark.read.format("delta").load(...).createOrReplaceTempView(name)
+            E->>DL: W: delta overwrite
+            E->>E: createOrReplaceTempView
         end
     end
     E-->>CLI: row counts
-    CLI->>DL: validate / kpis read via deltalake.DeltaTable (engine-independent)
+    CLI->>DL: R: validate via delta-rs
 ```
+
+| Concern | Local engine | Spark engine |
+|---|---|---|
+| Read landing | DuckDB `read_json(columns=..., filename=true)` | `spark.read.schema(spark_ddl).json(src)` |
+| Lineage column | `filename` → `_source_file` | `_metadata.file_path` → `_source_file` |
+| Dialect macros | `epoch()`, `isodow()` | `unix_timestamp()`, `weekday()+1` |
+| Delta write | `write_deltalake(mode="overwrite", schema_mode="overwrite")` | `df.write.format("delta").mode("overwrite").option("overwriteSchema", "true")` |
+| Next step reads | `con.register(name, DeltaTable(...).to_pyarrow_table())` | `spark.read.format("delta").load(...).createOrReplaceTempView(name)` |
