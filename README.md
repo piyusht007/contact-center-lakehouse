@@ -44,41 +44,35 @@ example from the code. All lake writes go through the engine's `_materialize()`
 and use **overwrite** (full refresh, no `MERGE` yet).
 
 ```mermaid
-flowchart LR
-    subgraph SRC["Synthetic source"]
-        G["generator.generate()"]
-        L[("landing/<br/>events/ingest_date=*/<br/>reference/*.jsonl")]
-        M[["manifest.json<br/>ground truth"]]
-    end
+flowchart TB
+    G["generator.generate()"]
+    L[("landing/<br/>events/ingest_date=*/<br/>reference/*.jsonl")]
+    M[["manifest.json<br/>ground truth"]]
 
-    subgraph LAKE["Delta Lake · lake/"]
-        B["🥉 Bronze<br/>bronze_events<br/>bronze_agents · bronze_queues"]
+    subgraph LAKE["Delta Lake · lake/ (Local or Spark engine)"]
+        B["🥉 Bronze<br/>bronze_events · bronze_agents<br/>bronze_queues"]
         S["🥈 Silver<br/>silver_events · silver_quarantine<br/>silver_sessions · silver_conversations<br/>silver_agents · silver_queues"]
         GD["🥇 Gold<br/>fact_session · fact_conversation<br/>dim_agent · dim_queue · dim_date"]
         K["🥇 kpi_daily"]
     end
 
-    ENG{{"Engine: Local (DuckDB + delta-rs)<br/>or Spark (PySpark + delta-spark)<br/>runs the same sql/**/*.sql"}}
+    PBI["📊 Power BI"]
+    V["✅ validate / pytest parity"]
 
-    G -->|"W: _write_jsonl()<br/>one file per ingest_date"| L
+    G -->|"W: _write_jsonl()"| L
     G -->|"W: manifest.json"| M
-    L -->|"R: ingest_bronze() reads events/*/*.jsonl<br/>W: bronze_events · overwrite · partitionBy ingest_date"| B
-    B -->|"R: silver_events.sql reads bronze_events<br/>W: silver_events · overwrite (dedup event_id)"| S
-    S -->|"R: fact_session.sql reads silver_sessions LEFT JOIN silver_conversations<br/>W: fact_session · overwrite"| GD
-    GD -->|"R: kpi_daily.sql reads fact_session<br/>W: kpi_daily · overwrite"| K
-    ENG -.->|"executes STEPS in order"| LAKE
-
-    K -->|"R: cmd_export() · W: export/*.parquet"| PBI["📊 Power BI"]
-    K -->|"R: cmd_validate() reads kpi_daily"| V["✅ validate / pytest parity"]
-    S -->|"R: reference.kpis_from_silver()"| V
-    M -->|"R: test_gold_matches_generator_ground_truth"| V
-
-    subgraph LEG["Legend"]
-        direction LR
-        LR1["R: reader · component + source table/path"]
-        LW1["W: writer · target table/path + write mode"]
-    end
+    L -->|"R: ingest_bronze()<br/>W: bronze_events · overwrite"| B
+    B -->|"R: silver_events.sql<br/>W: silver_events · overwrite"| S
+    S -->|"R: fact_session.sql<br/>W: fact_session · overwrite"| GD
+    GD -->|"R: kpi_daily.sql<br/>W: kpi_daily · overwrite"| K
+    K -->|"R: cmd_export()<br/>W: export/*.parquet"| PBI
+    K -->|"R: cmd_validate()"| V
+    S -->|"R: kpis_from_silver()"| V
+    M -->|"R: parity tests"| V
 ```
+
+Legend: **R** is the component that reads the upstream table or path. **W** is
+the target it writes, with the write mode. The table below lists every hop.
 
 **Reader / writer per hop** (all lake writes: `LocalEngine._materialize` →
 `write_deltalake(mode="overwrite", schema_mode="overwrite")`, or
@@ -315,6 +309,7 @@ contact-center-lakehouse/
 ├── .github/workflows/ci.yml        # ruff + pytest (Linux/Windows), e2e run, Spark job
 ├── docs/event_model.md             # synthetic event model & injected defects
 ├── docs/pipeline_flows.md          # sequence diagrams: `all`, re-runs, DuckDB vs Spark
+├── docs/diagrams/*.png             # static renders of the Mermaid diagrams
 ├── powerbi/
 │   ├── measures.dax                # DAX measure library
 │   └── semantic_model.md           # semantic model description
