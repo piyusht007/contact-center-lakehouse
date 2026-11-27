@@ -33,6 +33,15 @@ THEMES = {
         "serve": ("#e6f4ea", "#1a7f37"),
         "blue": ("#e7f0fd", "#0969da"),
         "red": ("#ffebe9", "#cf222e"),
+        "chips": {
+            "python": ("#ddf4ff", "#0969da"),
+            "duckdb": ("#fff8c5", "#7d4e00"),
+            "arrow": ("#fbefff", "#8250df"),
+            "delta": ("#d8f6f6", "#0b6e78"),
+            "spark": ("#fff1e5", "#bc4c00"),
+            "pandas": ("#ffeff7", "#bf3989"),
+            "powerbi": ("#dafbe1", "#1a7f37"),
+        },
     },
     "dark": {
         "bg": "#0d1117",
@@ -49,8 +58,37 @@ THEMES = {
         "serve": ("#0f2419", "#3fb950"),
         "blue": ("#0c2140", "#58a6ff"),
         "red": ("#3a1418", "#ff7b72"),
+        "chips": {
+            "python": ("#0c2d6b", "#79c0ff"),
+            "duckdb": ("#3b2f00", "#e3b341"),
+            "arrow": ("#2b1a4a", "#d2a8ff"),
+            "delta": ("#0b3036", "#56d4dd"),
+            "spark": ("#3d1d00", "#ffa657"),
+            "pandas": ("#3a0f2a", "#ff9bce"),
+            "powerbi": ("#0f2d18", "#56d364"),
+        },
     },
 }
+
+# Engine / library chips: key -> (label, palette, width in px).
+CHIPS = {
+    "python": ("Python", "python", 66),
+    "duckdb": ("DuckDB", "duckdb", 70),
+    "arrow": ("Arrow", "arrow", 58),
+    "deltars": ("delta-rs", "delta", 74),
+    "spark": ("Spark", "spark", 58),
+    "sparksql": ("Spark SQL", "spark", 86),
+    "deltaspark": ("delta-spark", "delta", 96),
+    "pandas": ("pandas", "pandas", 66),
+    "powerbi": ("Power BI", "powerbi", 80),
+}
+LEGEND = ["python", "duckdb", "arrow", "deltars", "spark", "deltaspark", "pandas", "powerbi"]
+
+
+def _est(s: str, mono: bool, size: int = 13) -> float:
+    """Generous text-width estimate, used only to space chips and text."""
+    per = size * (0.6 if mono else 0.53)
+    return sum(per * 1.4 if ord(ch) > 0x2000 else per for ch in s)
 
 
 class Svg:
@@ -120,6 +158,51 @@ class Svg:
         self.text(24, 38, title, size=21, weight=700)
         self.text(24, 62, subtitle, size=14, fill=self.t["muted"])
 
+    def chip(self, x, y, key) -> float:
+        """Draw an engine chip with its text baseline at y; return the right edge."""
+        label, pal, w = CHIPS[key]
+        fill, accent = self.t["chips"][pal]
+        self.rect(x, y - 15, w, 21, fill, accent, rx=10.5, sw=1.2)
+        self.text(x + w / 2, y, label, size=13, weight=700, fill=accent, anchor="middle")
+        return x + w
+
+    @staticmethod
+    def _item(it):
+        """'@key' -> chip, ('mono', s) -> monospace, ('bold', s), plain str -> sans."""
+        if isinstance(it, str) and it.startswith("@"):
+            return "chip", it[1:], CHIPS[it[1:]][2]
+        kind, s = ("sans", it) if isinstance(it, str) else it
+        return kind, s, _est(s, kind == "mono")
+
+    def chain_width(self, items, gap=6) -> float:
+        return sum(self._item(it)[2] for it in items) + gap * (len(items) - 1)
+
+    def chain(self, x, y, items, gap=6, fill=None, end=None) -> float:
+        """Lay out chips and text left to right; right-align at `end` if given."""
+        if end is not None:
+            x = end - self.chain_width(items, gap)
+        for it in items:
+            kind, s, w = self._item(it)
+            if kind == "chip":
+                self.chip(x, y, s)
+            else:
+                self.text(
+                    x,
+                    y,
+                    s,
+                    size=13,
+                    weight=700 if kind == "bold" else 400,
+                    mono=kind == "mono",
+                    fill=fill or (self.t["muted"] if s == "→" else None),
+                )
+            x += w + gap
+        return x - gap
+
+    def legend(self, x, y, caption="Who does the work:"):
+        x = self.chain(x, y, [("bold", caption)], fill=self.t["muted"]) + 10
+        for k in LEGEND:
+            x = self.chip(x, y, k) + 8
+
     def render(self) -> str:
         t = self.t
         return (
@@ -146,13 +229,31 @@ def layer_card(s: Svg, x, y, w, h, key, title, body, size=14):
 
 # --------------------------------------------------------------------------- 1
 def big_picture(t: dict) -> Svg:
-    s = Svg(960, 500, t, "Big picture: contact-center events to trustworthy KPIs")
+    s = Svg(960, 616, t, "Big picture: contact-center events to trustworthy KPIs")
     s.header(
         "The big picture",
         "Messy contact-center events in  →  trustworthy daily KPIs out, proven by tests",
     )
-    w, y, h = 160, 92, 210
+    w, y, h = 160, 190, 210
     xs = [20, 210, 400, 590, 780]
+    # "who does the work" lane above the cards
+    s.text(24, 90, "WHO DOES THE WORK", size=13, weight=700, fill=t["muted"])
+    ly, lh = 100, 70
+    for bx, bw in [(20, 350), (400, 540)]:
+        s.rect(bx, ly, bw, lh, t["card"], t["stroke"], rx=10, sw=1.2, dash="5 4")
+    s.chain(36, ly + 28, ["@python", ("mono", "generator.py")])
+    s.text(36, ly + 54, "random + json → JSONL files + manifest.json", size=13, fill=t["muted"])
+    s.chain(416, ly + 28, [("bold", "💻 local (default)")])
+    s.chain(
+        560, ly + 28, ["@duckdb", ("mono", "SQL"), "→", "@deltars", ("mono", "write_deltalake")]
+    )
+    s.chain(416, ly + 54, [("bold", "☁ --engine spark")])
+    s.chain(560, ly + 54, ["@sparksql", "→", "@deltaspark", ("mono", ".save(path)")])
+    for cx in [100, 290, 480, 670, 860]:
+        s.add(
+            f'<line x1="{cx}" y1="{ly + lh}" x2="{cx}" y2="{y - 2}" stroke="{t["arrow"]}" '
+            f'stroke-width="1.5" stroke-dasharray="3 3"/>'
+        )
     cards = [
         (
             "blue",
@@ -217,30 +318,36 @@ def big_picture(t: dict) -> Svg:
         s.arrow(x1 + 2, y + h / 2, x2 - 2, y + h / 2)
         s.badge((x1 + x2) / 2, y + h / 2 - 26, i + 1, t[cards[i + 1][0]][1])
     # row 2
-    y2 = 360
+    y2 = 458
     sb, sa = t["serve"]
-    s.rect(210, y2, 540, 92, sb, sa, rx=12)
-    s.text(232, y2 + 32, "✅ Parity tests", size=16, weight=700)
+    s.rect(210, y2, 540, 116, sb, sa, rx=12)
+    s.text(232, y2 + 30, "✅ Parity tests", size=16, weight=700)
     s.lines(
         232,
-        y2 + 56,
+        y2 + 54,
         [
             "Recompute every KPI three independent ways (from silver timestamps,",
             "the generator’s ground truth, BI-style roll-ups). Any mismatch fails CI.",
         ],
         size=14,
     )
+    s.chain(
+        232,
+        y2 + 100,
+        ["@deltars", ("mono", "to_pandas()"), "→", "@pandas", ("mono", "reference.py")],
+    )
     bb, ba = t["blue"]
-    s.rect(780, y2, 160, 92, bb, ba, rx=12)
-    s.text(860, y2 + 32, "📊 Power BI", size=16, weight=700, anchor="middle")
-    s.lines(860, y2 + 56, ["AHT · ASA · SL", "abandon · CSAT"], size=14, anchor="middle")
+    s.rect(780, y2, 160, 116, bb, ba, rx=12)
+    s.text(860, y2 + 30, "📊 Power BI", size=16, weight=700, anchor="middle")
+    s.lines(860, y2 + 54, ["AHT · ASA · SL", "abandon · CSAT"], size=14, anchor="middle")
+    s.text(860, y2 + 100, "export/*.parquet", size=13, mono=True, anchor="middle")
     gx = 860
     s.arrow(gx, y + h + 2, gx, y2 - 2)
     s.badge(gx + 22, (y + h + y2) / 2, 5, t["serve"][1])
-    s.path_arrow(f"M {xs[4] + 30} {y + h + 2} L {xs[4] + 30} 332 L 480 332 L 480 {y2 - 3}")
+    s.path_arrow(f"M {xs[4] + 30} {y + h + 2} L {xs[4] + 30} 428 L 480 428 L 480 {y2 - 3}")
     s.text(
         24,
-        482,
+        598,
         "Bronze = what arrived  ·  Silver = what really happened  ·  Gold = what we report.  "
         "Numbered circles = the 5 pipeline steps below.",
         size=13,
@@ -350,12 +457,83 @@ def five_steps(t: dict) -> Svg:
             ],
         ),
     ]
-    rh, gap, top = 134, 14, 120
+    L, S = ("bold", "💻 local"), ("bold", "☁ spark")
+    sql_local = [
+        L,
+        "@deltars",
+        ("mono", "to_pyarrow_table()"),
+        "→",
+        "@duckdb",
+        ("mono", "SQL on views"),
+        "→",
+        "@deltars",
+        ("mono", "write_deltalake"),
+    ]
+    sql_spark = [
+        S,
+        "@deltaspark",
+        ("mono", "read → temp view"),
+        "→",
+        "@sparksql",
+        ("mono", "spark.sql(step)"),
+        "→",
+        "@deltaspark",
+        ("mono", ".save(path)"),
+    ]
+    who = [
+        [
+            ["@python", ("mono", "random → json.dumps → *.jsonl, manifest.json")],
+            [("sans", "Plain Python, the same for both engines")],
+        ],
+        [
+            [
+                L,
+                "@duckdb",
+                ("mono", "read_json"),
+                "→",
+                "@arrow",
+                "→",
+                "@deltars",
+                ("mono", "write_deltalake(mode=overwrite)"),
+            ],
+            [
+                S,
+                "@spark",
+                ("mono", "read.json"),
+                "→",
+                "@deltaspark",
+                ("mono", "mode(overwrite).save(path)"),
+            ],  # noqa: E501
+        ],
+        [sql_local, sql_spark],
+        [sql_local, sql_spark],
+        [
+            [
+                "@deltars",
+                ("mono", "to_pandas()"),
+                "→",
+                "@pandas",
+                ("mono", "reference.py compare + rollup"),
+                "→",
+                ("mono", "export/*.parquet"),
+                "→",
+                "@powerbi",
+            ],
+            [
+                (
+                    "sans",
+                    "Same for both engines: Spark-written Delta tables are read back with delta-rs",
+                )
+            ],  # noqa: E501
+        ],
+    ]
+    rh, gap, top = 200, 14, 146
     s = Svg(960, top + len(rows) * (rh + gap) + 40, t, "The pipeline in five steps")
     s.header(
         "The pipeline in 5 steps",
         "One command runs them all:  python -m cclakehouse all   (counts below: seed 42, defaults)",
     )
+    s.legend(24, 98)
     cx = [(20, 200), (236, 196), (452, 266), (738, 190)]
     for col, (x, _w) in zip(["STEP", "GOES IN", "WHAT HAPPENS", "COMES OUT"], cx, strict=True):
         s.text(x + 8, top - 14, col, size=13, weight=700, fill=t["muted"])
@@ -368,11 +546,19 @@ def five_steps(t: dict) -> Svg:
         s.text(76, y + 36, name, size=17, weight=700)
         s.lines(40, y + 66, [code], size=13)
         for j, (items, (x, w)) in enumerate(zip([ins, what, outs], cx[1:], strict=True)):
-            s.rect(x, y + 10, w, rh - 20, t["card"], t["stroke"], rx=8, sw=1)
+            s.rect(x, y + 10, w, 114, t["card"], t["stroke"], rx=8, sw=1)
             s.lines(x + 12, y + 36, items, size=14, lh=19)
             if j < 2:
                 nx = cx[j + 2][0]
-                s.arrow(x + w + 2, y + rh / 2, nx - 2, y + rh / 2)
+                s.arrow(x + w + 2, y + 67, nx - 2, y + 67)
+        s.rect(40, y + 134, 888, 56, t["card"], t["stroke"], rx=8, sw=1, dash="5 4")
+        s.text(52, y + 154, "WHO", size=13, weight=700, fill=t["muted"])
+        for li, line in enumerate(who[i]):
+            if line[0] in (L, S):
+                s.chain(92, y + 154 + li * 24, [line[0]])
+                s.chain(182, y + 154 + li * 24, line[1:])
+            else:
+                s.chain(92, y + 154 + li * 24, line, fill=None)
     s.text(
         24,
         s.h - 16,
@@ -389,7 +575,7 @@ def one_call(t: dict) -> Svg:
     s = Svg(960, 1044, t, "Follow one phone call through the pipeline")
     s.header(
         "Follow one phone call through the pipeline",
-        "Real rows from the seed-42 run · conversation 5e8346d9… · times in UTC",
+        "Real rows from the seed-42 run (local engine) · conversation 5e8346d9… · times in UTC",
     )
     bb, ba = t["blue"]
     s.rect(20, 82, 920, 66, bb, ba, rx=12)
@@ -408,7 +594,7 @@ def one_call(t: dict) -> Svg:
         s.rect(20, y, 920, h, b, a, rx=12)
         s.add(f'<rect x="20" y="{y}" width="7" height="{h}" rx="3" fill="{a}"/>')
         s.text(40, y + 28, title, size=16, weight=700)
-        s.text(920, y + 28, note, size=13, fill=t["muted"], anchor="end")
+        s.chain(0, y + 28, note, end=920)
 
     # bronze
     y = 166
@@ -417,7 +603,7 @@ def one_call(t: dict) -> Svg:
         330,
         "bronze",
         "🥉 Bronze · bronze_events — 12 rows, copied exactly as delivered",
-        "landing → bronze",
+        ["@duckdb", ("mono", "read_json"), "→", "@deltars"],
     )
     hdr = f"{'event_ts':<9} {'event_type':<21} {'queue':<8} {'agent':<6} {'detail'}"
     rows = [
@@ -458,7 +644,7 @@ def one_call(t: dict) -> Svg:
         232,
         "silver",
         "🥈 Silver — cleaned, de-duplicated, split into queue legs",
-        "bronze → silver",
+        ["@duckdb", ("mono", "SQL"), "→", "@deltars"],
     )
     s.rect(40, y + 42, 880, 34, t["card"], t["stroke"], rx=8, sw=1)
     s.text(
@@ -497,7 +683,13 @@ def one_call(t: dict) -> Svg:
 
     # gold
     y = 764
-    band(y, 182, "gold", "🥇 Gold — flags you can add up, then daily KPIs", "silver → gold")
+    band(
+        y,
+        182,
+        "gold",
+        "🥇 Gold — flags you can add up, then daily KPIs",
+        ["@duckdb", ("mono", "SQL"), "→", "@deltars"],
+    )
     s.rect(40, y + 42, 880, 62, t["card"], t["stroke"], rx=8, sw=1)
     gh = f"{'fact_session':<13}{'answered':>9}{'transferred':>12}{'within_SL':>10}{'final':>6}{'csat':>5}"  # noqa: E501
     s.text(56, y + 62, gh + "   SL rule", size=13, weight=700, mono=True, fill=t["muted"])
@@ -542,7 +734,7 @@ def one_call(t: dict) -> Svg:
         [
             "📊 A Power BI report on these tables shows Billing · Voice, 7 Jan: "
             "service level 84.2 %, AHT ≈ 7 min 15 s.",
-            "✅ The parity tests recompute these same numbers from raw silver timestamps and manifest.json.",  # noqa: E501
+            "✅ The parity tests (delta-rs → pandas) recompute these numbers from raw silver timestamps and manifest.json.",  # noqa: E501
         ],
         size=14,
     )
@@ -579,21 +771,15 @@ def engines(t: dict) -> Svg:
     bb, ba = t["blue"]
     s.rect(460, 86, 240, 116, bb, ba, rx=12)
     s.text(580, 114, "💻 LocalEngine", size=16, weight=700, anchor="middle")
-    s.lines(
-        580,
-        138,
-        ["DuckDB runs the SQL", "delta-rs writes Delta", "No Java · laptop & CI"],
-        anchor="middle",
-    )
+    s.chain(480, 140, ["@duckdb", ("mono", "read_json"), "+ SQL"])
+    s.chain(480, 166, ["@arrow", "→", "@deltars", "writes Delta"])
+    s.text(580, 192, "No Java · laptop & CI", size=13, fill=t["muted"], anchor="middle")
     ob, oa = t["bronze"]
     s.rect(460, 222, 240, 116, ob, oa, rx=12)
     s.text(580, 250, "☁️ SparkEngine", size=16, weight=700, anchor="middle")
-    s.lines(
-        580,
-        274,
-        ["Spark SQL runs the SQL", "Delta Lake writer", "Fabric · Databricks"],
-        anchor="middle",
-    )
+    s.chain(480, 276, ["@spark", ("mono", "read.json"), "+ Spark SQL"])
+    s.chain(480, 302, ["@deltaspark", "writes Delta"])
+    s.text(580, 328, "Fabric · Databricks · Synapse", size=13, fill=t["muted"], anchor="middle")
     s.path_arrow("M 422 200 L 440 200 L 440 144 L 457 144")
     s.path_arrow("M 422 220 L 440 220 L 440 280 L 457 280")
     s.text(440, 132, "local", size=13, fill=t["muted"], anchor="middle")
@@ -619,8 +805,8 @@ def engines(t: dict) -> Svg:
     s.text(
         24,
         380,
-        "After each write the engine re-reads the table and registers it, so the next SQL step "
-        "reads exactly what was committed.",
+        "Re-read after each write: delta-rs → Arrow → DuckDB view (local), or spark.read → temp "
+        "view (spark). validate: delta-rs → pandas.",
         size=13,
         fill=t["muted"],
     )
