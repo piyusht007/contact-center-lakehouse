@@ -3,7 +3,7 @@
 These diagrams follow the actual code paths in `cli.py`, `generator.py`,
 `engines/local.py`, `engines/spark.py`, `pipeline.py` and `reference.py`.
 For the static view (layers plus reader/writer per hop), see the
-[architecture section of the README](../README.md#architecture).
+[architecture reference](architecture.md).
 
 > GitHub renders each diagram in a lazy-loaded frame, so a diagram can appear
 > blank until you scroll to it. Static PNG copies are in [`diagrams/`](diagrams/):
