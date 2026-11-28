@@ -1,7 +1,7 @@
 PY ?= .venv/bin/python
 DATA ?= data
 
-.PHONY: help venv install lint format test generate run validate kpis export all spark clean
+.PHONY: help venv install lint format test generate run validate kpis export all incremental append compare-full spark clean
 
 help:  ## Show targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -41,6 +41,15 @@ export:  ## Export gold tables to Parquet for Power BI
 
 all:  ## generate + run + validate + kpis
 	$(PY) -m cclakehouse --data $(DATA) all
+
+incremental:  ## Incremental run: only new landing files (see docs/incremental.md)
+	$(PY) -m cclakehouse --data $(DATA) run --mode incremental
+
+append:  ## Land one more batch of 2 days (for incremental demos)
+	$(PY) -m cclakehouse --data $(DATA) generate --append --days 2
+
+compare-full:  ## Prove incremental lake == full refresh over the same landing data
+	$(PY) -m cclakehouse --data $(DATA) validate --compare-full
 
 spark:  ## Run with PySpark + Delta (needs Java 11/17 and `pip install -e .[spark]`)
 	$(PY) -m cclakehouse --data $(DATA) run --engine spark

@@ -43,6 +43,19 @@ jobs:
       - name: End-to-end pipeline + parity check
         run: python -m cclakehouse --data data all --days 7 --conversations-per-day 300
 
+      - name: End-to-end incremental mode (3 batches + no-op) + parity vs full refresh
+        shell: bash
+        run: |
+          D=data-inc
+          python -m cclakehouse --data $D generate --days 5 --conversations-per-day 300
+          python -m cclakehouse --data $D run --mode incremental
+          python -m cclakehouse --data $D generate --append --days 2 --conversations-per-day 300
+          python -m cclakehouse --data $D run --mode incremental
+          python -m cclakehouse --data $D generate --append --start-date 2026-01-06 --days 1 --conversations-per-day 50
+          python -m cclakehouse --data $D run --mode incremental
+          python -m cclakehouse --data $D run --mode incremental
+          python -m cclakehouse --data $D validate --compare-full
+
   spark-e2e:
     # Runs the same SQL on PySpark + Delta Lake, then validates the Spark-written
     # gold tables with the engine-independent parity check.
