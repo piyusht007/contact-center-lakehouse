@@ -63,7 +63,41 @@ One command, `python -m cclakehouse all`, runs all five steps.
 5. **Check & serve:** parity tests compare gold with independent calculations, a KPI
    summary is printed, and the tables can be exported as Parquet for Power BI.
 
-Every run is a **full refresh**: each table is rebuilt and overwritten.
+By default every run is a **full refresh**: each table is rebuilt and overwritten.
+An opt-in **incremental mode** processes only new files instead (next section).
+
+## Two modes: full refresh vs incremental
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/two-modes-dark.svg">
+  <img src="docs/diagrams/two-modes.svg" alt="Full mode rebuilds every table from all landing files; incremental mode appends new files to bronze, MERGEs the affected conversations into silver and gold, replaces only the affected kpi_daily dates and then saves a checkpoint" width="100%">
+</picture>
+
+- **Full (`--mode full`, the default).** Reads every landing file and overwrites every
+  table. Simple, always correct, and works on both engines. Use it for demos, after a
+  logic change, or whenever you are unsure.
+- **Incremental (`--mode incremental`, local engine).** A small checkpoint file
+  (`lake/_checkpoints/incremental.json`) remembers which landing files were already
+  loaded. Only new files are appended to bronze. Every conversation they touch is
+  recomputed from all of its bronze rows and MERGEd into silver and gold. Only the
+  affected `kpi_daily` dates are replaced. The checkpoint is saved **last**, so a
+  crash at any point simply means the next run redoes the same files, safely.
+- **When it falls back.** No checkpoint, a corrupt checkpoint, missing tables, a changed
+  or deleted file, or `--reset` all trigger a full rebuild (`bootstrap`). No new files
+  means `noop`: nothing is written.
+- **Proof.** `validate --compare-full` rebuilds a full-refresh lake from the same files
+  and diffs every table. CI runs 3 incremental batches plus a no-op and expects 0 differences.
+
+```bash
+python -m cclakehouse generate --days 5                 # batch 1
+python -m cclakehouse run --mode incremental            # first run: bootstrap
+python -m cclakehouse generate --append --days 2        # batch 2: new files only
+python -m cclakehouse run --mode incremental            # appends + MERGEs the new data
+python -m cclakehouse validate --compare-full           # incremental lake == full rebuild
+```
+
+Checkpoints, a 3-batch worked example and every failure/recovery scenario are in
+[`docs/incremental.md`](docs/incremental.md).
 
 ## Follow one phone call through the pipeline
 
@@ -88,7 +122,7 @@ source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
 
 python -m cclakehouse all            # generate -> bronze/silver/gold -> parity check -> KPI summary
-pytest                               # 71 tests, ~10 s
+pytest                               # 88 tests, ~45 s
 ```
 
 Or use the task runners: `make install all test` (Linux/macOS) or
@@ -99,7 +133,8 @@ Or use the task runners: `make install all test` (Linux/macOS) or
 | Document | What's inside |
 |---|---|
 | [`docs/architecture.md`](docs/architecture.md) | Who reads and writes every table on each hop, layer rules, and the gold data model (ER diagram) |
-| [`docs/pipeline_flows.md`](docs/pipeline_flows.md) | Sequence diagrams: the `all` run, re-runs, and DuckDB vs Spark |
+| [`docs/incremental.md`](docs/incremental.md) | Incremental mode: checkpoint, decision table, 3-batch worked example, failure and recovery matrix, limitations |
+| [`docs/pipeline_flows.md`](docs/pipeline_flows.md) | Sequence diagrams: the `all` run, full re-runs, DuckDB vs Spark, and an incremental run |
 | [`docs/event_model.md`](docs/event_model.md) | The synthetic event types and the defects injected on purpose |
 | [`powerbi/semantic_model.md`](powerbi/semantic_model.md) | Power BI semantic model and DAX measures |
 
@@ -163,12 +198,13 @@ channel  offered  answered  aht_seconds  asa_seconds  abandon_rate  transfer_rat
 
 | Command | What it does |
 |---|---|
-| `python -m cclakehouse generate [--seed 42 --days 14 --conversations-per-day 400 --agents 30]` | Write synthetic landing data + `manifest.json` to `data/` |
-| `python -m cclakehouse run [--engine local\|spark]` | Bronze → Silver → Gold Delta tables under `data/lake/` |
-| `python -m cclakehouse validate` | Gold `kpi_daily` vs independent pandas recomputation; non-zero exit on mismatch |
+| `python -m cclakehouse generate [--seed 42 --days 14 --conversations-per-day 400 --agents 30 --start-date 2026-01-05]` | Write synthetic landing data + `manifest.json` to `data/` (clears `landing/events` first) |
+| `python -m cclakehouse generate --append [--days 2]` | Add a new batch of files next to the existing ones (default start: the day after the last batch) |
+| `python -m cclakehouse run [--engine local\|spark] [--mode full\|incremental] [--reset]` | Bronze → Silver → Gold Delta tables under `data/lake/`. `--mode incremental` (local only) processes new files; `--reset` forces a rebuild |
+| `python -m cclakehouse validate [--compare-full]` | Gold `kpi_daily` vs independent pandas recomputation; `--compare-full` also diffs every table against a fresh full rebuild. Non-zero exit on mismatch |
 | `python -m cclakehouse kpis` | Print KPI summary by channel |
 | `python -m cclakehouse export` | Gold tables → `data/export/*.parquet` for Power BI Desktop |
-| `python -m cclakehouse all` | generate + run + validate + kpis |
+| `python -m cclakehouse all [--mode ...]` | generate + run + validate + kpis |
 
 Use `--data <path-or-uri>` (before the sub-command) to change the data root.
 
@@ -204,6 +240,7 @@ SparkEngine(LakePaths("abfss://<container>@<account>.dfs.core.windows.net/cc"), 
 | `test_kpi_parity.py` | Gold `kpi_daily` equals **(1)** a pandas re-implementation from raw silver timestamps (not silver's derived flags), **(2)** the generator's ground-truth counters in `manifest.json`, and **(3)** BI-style roll-ups from `fact_session` at several grains. Counts must match exactly; ratios within `1e-9` relative tolerance. Also guards against "average of averages". |
 | `test_data_quality.py` | Unique PKs on every gold table, not-null keys, referential integrity for every FK, dedup/quarantine counts match what the generator injected, `offered = answered + abandoned`, one final session per conversation, value domains (CSAT 1–5, rates in [0,1], non-negative durations). |
 | `test_generator.py` | Same seed → byte-identical landing files; different seed → different data; manifest accounts for every row. |
+| `test_incremental.py` | 17 tests: 3 batches equal a full refresh; the `plan_run` fallbacks (first run, corrupt checkpoint, modified file, changed reference data, `--reset`); and each failure (crash after bronze before the checkpoint, crash mid-silver, crash while saving the checkpoint, a replayed file under a new name, a redelivered identical file, late events for an older date, a no-op re-run). Each recovers to tables identical to a full refresh. |
 | `test_sql_portability.py` | Every SQL file parses as **Spark SQL** (via `sqlglot`) after dialect translation and binds in DuckDB against the real tables. |
 
 Mutation sanity check performed during development: changing the service-level
@@ -221,7 +258,8 @@ contact-center-lakehouse/
 ├── .github/workflows/ci.yml        # ruff + pytest (Linux/Windows), e2e run, Spark job
 ├── docs/architecture.md           # reader/writer per hop, layer rules, gold data model
 ├── docs/event_model.md             # synthetic event model & injected defects
-├── docs/pipeline_flows.md          # sequence diagrams: `all`, re-runs, DuckDB vs Spark
+├── docs/incremental.md             # incremental mode: checkpoint, worked example, failures
+├── docs/pipeline_flows.md          # sequence diagrams: `all`, re-runs, DuckDB vs Spark, incremental
 ├── docs/diagrams/*.svg             # README diagrams (light + dark), built by build_svgs.py
 ├── docs/diagrams/*.png             # static renders of the Mermaid diagrams
 ├── powerbi/
@@ -230,17 +268,18 @@ contact-center-lakehouse/
 ├── src/cclakehouse/
 │   ├── generator.py                # seeded synthetic data + ground-truth manifest
 │   ├── pipeline.py                 # ordered steps + SQL dialect shim (cc_* macros)
+│   ├── incremental.py              # checkpoint, file fingerprints, plan_run, MERGE keys
 │   ├── paths.py                    # lake layout (local paths or abfss:// URIs)
 │   ├── reference.py                # independent pandas KPI implementation
 │   ├── cli.py / __main__.py        # `python -m cclakehouse ...`
 │   ├── engines/
 │   │   ├── schemas.py              # bronze schemas shared by both engines
-│   │   ├── local.py                # DuckDB + delta-rs
+│   │   ├── local.py                # DuckDB + delta-rs (full + incremental)
 │   │   └── spark.py                # PySpark + Delta Lake
 │   └── sql/
 │       ├── silver/*.sql            # events, quarantine, sessions, conversations, agents, queues
 │       └── gold/*.sql              # facts, dims, kpi_daily
-├── tests/                          # parity, data quality, generator, SQL portability
+├── tests/                          # parity, data quality, generator, SQL portability, incremental
 ├── Makefile · tasks.ps1            # task runners (bash / PowerShell)
 ├── pyproject.toml · requirements.txt
 └── LICENSE
@@ -266,9 +305,12 @@ contact-center-lakehouse/
 - **Quarantine, don't drop.** Invalid rows go to `silver_quarantine` with a reason,
   so data-quality issues are observable.
 - **`UNASSIGNED` agent member** keeps abandoned sessions joinable (no blank members in Power BI).
-- **Full refresh, not incremental.** Every run overwrites silver/gold. Simple and
-  correct for a demo; late events are handled because logic is event-time based.
-  See roadmap for `MERGE`-based incremental processing.
+- **Full refresh by default, incremental as a mode.** Full mode overwrites everything:
+  simple and always correct. Incremental mode tracks loaded files (not a timestamp
+  watermark, so late events for old dates are never skipped), recomputes whole
+  affected conversations and MERGEs them, and saves the checkpoint last. *Trade-off:*
+  local engine only for now, and `compare-full` is the safety net. See
+  [`docs/incremental.md`](docs/incremental.md#limitations).
 - **SCD type 1 dimensions.** Latest agent record wins; historical team changes are
   not preserved yet.
 - **Simplified simulation.** No agent concurrency/occupancy modelling; waits are
@@ -276,7 +318,8 @@ contact-center-lakehouse/
 
 ## Roadmap
 
-- [ ] Incremental bronze → silver with Delta `MERGE` and watermarking on `enqueued_ts`
+- [x] Incremental mode with Delta `MERGE` and a file checkpoint (local engine)
+- [ ] Incremental mode on the Spark engine (delta-spark `MERGE` + `replaceWhere`)
 - [ ] SCD type 2 `dim_agent` (team/site history) with effective dates
 - [ ] Interval (15/30-min) KPI table for workforce-management style views
 - [ ] Agent state events (available/busy/break) → occupancy & utilisation

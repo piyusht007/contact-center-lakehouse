@@ -7,7 +7,9 @@ reference: who reads and writes every table, the layer rules, and the gold data 
 
 Every edge is labelled with who **reads (R)** and who **writes (W)**, using a real
 example from the code. All lake writes go through the engine's `_materialize()`
-and use **overwrite** (full refresh, no `MERGE` yet).
+and use **overwrite** in the default `--mode full`. The opt-in `--mode incremental`
+(local engine) appends, MERGEs or replaces by predicate instead: see the
+*Incremental mode* column below and [`incremental.md`](incremental.md).
 
 ```mermaid
 flowchart TB
@@ -45,15 +47,15 @@ does the work (local engine first, then Spark). The table below lists every hop.
 `write_deltalake(mode="overwrite", schema_mode="overwrite")`, or
 `SparkEngine._materialize` → `df.write.format("delta").mode("overwrite")`):
 
-| Hop | Reader (R) — example | Writer (W) — target · mode | ⚙ Engine: local · spark |
-|---|---|---|---|
-| generator → landing | `generator.generate()` (in-memory simulation) | `_write_jsonl()` → `landing/events/ingest_date=YYYY-MM-DD/events.jsonl`, `landing/reference/{agents,queues}.jsonl` · file overwrite | Python (`random`, `json`), same for both |
-| landing → bronze | `ingest_bronze()` reads `events/*/*.jsonl` (DuckDB `read_json` / Spark `spark.read.json`) | `bronze_events` · overwrite, partitioned by `ingest_date`; `bronze_agents`, `bronze_queues` · overwrite | DuckDB `read_json` → Arrow → delta-rs `write_deltalake` · Spark `read.json` → delta-spark `save` |
-| bronze → silver | `silver_events.sql`, `silver_quarantine.sql` read `bronze_events`; `silver_agents.sql` / `silver_queues.sql` read `bronze_agents` / `bronze_queues` | `silver_events`, `silver_quarantine`, `silver_agents`, `silver_queues` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
-| silver → silver | `silver_sessions.sql` reads `silver_events` LEFT JOIN `silver_queues`; `silver_conversations.sql` reads `silver_events` + `silver_sessions` | `silver_sessions`, `silver_conversations` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
-| silver → gold | `fact_session.sql` reads `silver_sessions` LEFT JOIN `silver_conversations`; `dim_agent.sql` reads `silver_agents` | `fact_session`, `fact_conversation`, `dim_*` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
-| gold → gold | `kpi_daily.sql` reads `fact_session` | `kpi_daily` · overwrite | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
-| gold → consumers | `cmd_export()` / `cmd_validate()` read gold via `deltalake.DeltaTable` | `export/*.parquet` (Power BI Desktop) | delta-rs `to_pandas()` → pandas (`reference.py`, `to_parquet`), same for both |
+| Hop | Reader (R) — example | Writer (W) — target · mode (full) | Incremental mode (local) | ⚙ Engine: local · spark |
+|---|---|---|---|---|
+| generator → landing | `generator.generate()` (in-memory simulation) | `_write_jsonl()` → `landing/events/ingest_date=YYYY-MM-DD/events.jsonl`, `landing/reference/{agents,queues}.jsonl` · file overwrite | `generate --append` adds new `batchNNN` files, never rewrites old ones | Python (`random`, `json`), same for both |
+| landing → bronze | `ingest_bronze()` reads `events/*/*.jsonl` (DuckDB `read_json` / Spark `spark.read.json`) | `bronze_events` · overwrite, partitioned by `ingest_date`; `bronze_agents`, `bronze_queues` · overwrite | `bronze_events`: delete by `_source_file` then **append** (new files only); reference tables untouched (a change forces a bootstrap) | DuckDB `read_json` → Arrow → delta-rs `write_deltalake` · Spark `read.json` → delta-spark `save` |
+| bronze → silver | `silver_events.sql`, `silver_quarantine.sql` read `bronze_events`; `silver_agents.sql` / `silver_queues.sql` read `bronze_agents` / `bronze_queues` | `silver_events`, `silver_quarantine`, `silver_agents`, `silver_queues` · overwrite | `silver_events` **MERGE** on `event_id` (affected conversations); `silver_quarantine` delete + append by `_source_file`; agents/queues untouched | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| silver → silver | `silver_sessions.sql` reads `silver_events` LEFT JOIN `silver_queues`; `silver_conversations.sql` reads `silver_events` + `silver_sessions` | `silver_sessions`, `silver_conversations` · overwrite | **MERGE** on `session_id` / `conversation_id` | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| silver → gold | `fact_session.sql` reads `silver_sessions` LEFT JOIN `silver_conversations`; `dim_agent.sql` reads `silver_agents` | `fact_session`, `fact_conversation`, `dim_*` · overwrite | `fact_session`, `fact_conversation`, `dim_date` **MERGE** on natural key; `dim_agent` / `dim_queue` untouched | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| gold → gold | `kpi_daily.sql` reads `fact_session` | `kpi_daily` · overwrite | `kpi_daily` overwrite **with predicate** `date_key IN (affected dates)` | DuckDB SQL → delta-rs · Spark SQL → delta-spark |
+| gold → consumers | `cmd_export()` / `cmd_validate()` read gold via `deltalake.DeltaTable` | `export/*.parquet` (Power BI Desktop) | same; `validate --compare-full` also diffs every table vs a full rebuild | delta-rs `to_pandas()` → pandas (`reference.py`, `to_parquet`), same for both |
 
 After each write the engine re-reads the persisted Delta table and registers it
 under its table name, so the next SQL
@@ -62,7 +64,7 @@ delta-rs `DeltaTable(...).to_pyarrow_table()` → DuckDB `con.register` (an Arro
 handoff, not `delta_scan`). Spark: `spark.read.format("delta").load(...)` →
 `createOrReplaceTempView`.
 
-Step-by-step **sequence diagrams** (end-to-end `all`, re-runs, DuckDB vs Spark):
+Step-by-step **sequence diagrams** (end-to-end `all`, re-runs, DuckDB vs Spark, incremental):
 [`pipeline_flows.md`](pipeline_flows.md).
 
 ## Layers
@@ -70,7 +72,7 @@ Step-by-step **sequence diagrams** (end-to-end `all`, re-runs, DuckDB vs Spark):
 | Layer | Purpose | Key rules |
 |---|---|---|
 | **Landing** | Raw JSON lines as delivered by the "platform" | Partitioned by delivery date (`ingest_date=`) |
-| **Bronze** | Faithful copy of the whole (append-only) landing zone + lineage (`_source_file`, `_loaded_at`); rebuilt each run | No business logic; strings kept as strings |
+| **Bronze** | Faithful copy of the whole (append-only) landing zone + lineage (`_source_file`, `_loaded_at`); rebuilt each full run, appended per new file in incremental mode | No business logic; strings kept as strings |
 | **Silver** | Clean, conformed entities | Type casting, validation → `silver_quarantine`, dedup on `event_id` (earliest delivery wins), latest-record-wins reference data, sessionization, durations |
 | **Gold** | Star schema for BI | Additive 0/1 flags and second counters; `UNASSIGNED` agent member; KPI aggregate stores numerators **and** denominators |
 

@@ -11,7 +11,7 @@ For the static view (layers plus reader/writer per hop), see the
 > GitHub renders each diagram in a lazy-loaded frame, so a diagram can appear
 > blank until you scroll to it. Static PNG copies are in [`diagrams/`](diagrams/):
 > [all run](diagrams/seq-all-run.png), [re-runs](diagrams/seq-rerun.png),
-> [engines](diagrams/seq-engines.png), [architecture](diagrams/architecture.png).
+> [engines](diagrams/seq-engines.png), [incremental](diagrams/seq-incremental.png), [architecture](diagrams/architecture.png).
 
 ## 1. End-to-end: `python -m cclakehouse all`
 
@@ -78,11 +78,11 @@ sequenceDiagram
     end
 ```
 
-## 2. Re-runs (full refresh, no incremental mode yet)
+## 2. Re-runs in full mode (the default)
 
-The code has no incremental or `MERGE` path; that is on the roadmap. A re-run
-rebuilds every table from the whole landing zone. Because every write uses
-overwrite plus schema overwrite, re-runs are idempotent.
+With `--mode full` (the default), a re-run rebuilds every table from the whole
+landing zone. Every write uses overwrite plus schema overwrite, so re-runs are
+idempotent. For the `--mode incremental` path, see [section 4](#4-incremental-run---mode-incremental).
 
 ```mermaid
 %%{init: {"sequence": {"actorMargin": 12, "width": 116, "boxMargin": 6, "noteMargin": 8, "messageMargin": 26, "actorFontSize": 13, "messageFontSize": 13, "noteFontSize": 13}}}%%
@@ -108,7 +108,7 @@ sequenceDiagram
     end
     U->>GEN: generate (same seed)
     GEN->>LND: Python json:<br/>rewrite events.jsonl
-    Note over GEN,LND: Same seed, identical files.<br/>Older extra partitions stay.
+    Note over GEN,LND: Same seed, identical files.<br/>landing/events is cleared first.
     U->>ENG: run
     ENG->>LND: read_json or<br/>spark.read.json<br/>all ingest_date partitions
     ENG->>W: bronze rows
@@ -127,9 +127,9 @@ sequenceDiagram
     Note over BR,GD: Old versions stay in _delta_log (time travel)
 ```
 
-Same seed gives byte-identical landing files. `generate` does not delete
-`ingest_date=` folders left by an earlier, longer run, so use a fresh `--data`
-directory when you shrink `--days`. Late or duplicate events are absorbed because
+Same seed gives byte-identical landing files. `generate` (without `--append`)
+clears `landing/events/` first, so a shorter `--days` leaves no stale partitions.
+Late or duplicate events are absorbed because
 silver keeps the earliest delivery per `event_id` and all logic uses event time.
 
 ## 3. Local (DuckDB) vs Spark engine
@@ -197,3 +197,74 @@ sequenceDiagram
 | Dialect macros | `epoch()`, `isodow()` | `unix_timestamp()`, `weekday()+1` |
 | Delta write | `write_deltalake(mode="overwrite", schema_mode="overwrite")` | `df.write.format("delta").mode("overwrite").option("overwriteSchema", "true")` |
 | Next step reads | `con.register(name, DeltaTable(...).to_pyarrow_table())` | `spark.read.format("delta").load(...).createOrReplaceTempView(name)` |
+| `--mode incremental` | delta-rs `merge`, predicate overwrite, JSON checkpoint | not implemented: exits with a pointer to [incremental.md](incremental.md#limitations) |
+
+## 4. Incremental run: `--mode incremental`
+
+Local engine only. `plan_run()` decides between bootstrap, noop and incremental.
+The incremental branch reuses the same SQL files as full mode, but registers only
+the affected conversations as DuckDB views and MERGEs the results. The checkpoint
+is always written last. Details, a worked example and the failure matrix are in
+[`incremental.md`](incremental.md).
+
+```mermaid
+%%{init: {"sequence": {"actorMargin": 12, "width": 116, "boxMargin": 6, "noteMargin": 8, "messageMargin": 26, "actorFontSize": 13, "messageFontSize": 13, "noteFontSize": 13}}}%%
+sequenceDiagram
+    autonumber
+    actor U as User
+    box rgba(120,120,120,0.10) Landing and checkpoint
+    participant LND as landing/ JSONL<br/>append-only
+    participant CK as _checkpoints/<br/>incremental.json
+    end
+    box rgba(70,130,220,0.14) Engines and libraries
+    participant PY as Python<br/>plan_run
+    participant DDB as DuckDB
+    participant DRS as delta-rs
+    end
+    box rgba(205,127,50,0.18) 🥉 Bronze
+    participant BR as bronze_events
+    end
+    box rgba(150,150,165,0.20) 🥈 Silver
+    participant SV as silver_quarantine<br/>silver_events<br/>_sessions<br/>_conversations
+    end
+    box rgba(218,165,32,0.20) 🥇 Gold
+    participant GD as dim_date<br/>fact_session<br/>fact_conversation<br/>kpi_daily
+    end
+    U->>PY: run --mode incremental
+    PY->>LND: Python:<br/>sha256 of every file
+    PY->>CK: Python:<br/>load_checkpoint
+    alt no or corrupt checkpoint, lake missing,<br/>reference or landed file changed, reset flag
+        PY->>DDB: bootstrap = full path<br/>(diagram 1), all tables overwrite
+        PY->>CK: Python:<br/>save_checkpoint
+    else no new files
+        PY-->>U: noop, nothing written
+    else some files are new
+        DDB->>LND: DuckDB:<br/>read_json new files only
+        DRS->>BR: delta-rs: delete<br/>_source_file IN batch
+        DRS->>BR: delta-rs:<br/>write_deltalake append
+        DDB->>DRS: DuckDB:<br/>quarantine SQL, new rows
+        DRS->>SV: delta-rs: quarantine<br/>delete + append by file
+        BR-->>DDB: delta-rs dataset filter:<br/>ALL rows of affected<br/>conversations
+        loop silver_events, _sessions, _conversations
+            DDB->>DRS: DuckDB:<br/>same step SQL, scoped
+            DRS->>SV: delta-rs:<br/>merge on natural key
+        end
+        loop dim_date, fact_session, fact_conversation
+            DDB->>DRS: DuckDB:<br/>same step SQL, scoped
+            DRS->>GD: delta-rs:<br/>merge on natural key
+        end
+        GD-->>DDB: delta-rs: fact_session<br/>rows of old + new dates
+        DDB->>DRS: DuckDB:<br/>kpi_daily.sql
+        DRS->>GD: delta-rs: overwrite with<br/>predicate date_key IN dates
+        Note over DDB,GD: Crash before the next step<br/>= next run retries the same files
+        PY->>CK: Python: save_checkpoint<br/>tmp file + os.replace
+    end
+    PY-->>U: mode, action, reason,<br/>affected conversations and dates
+```
+
+| Step | Write | Safe to repeat because |
+|---|---|---|
+| Bronze | delta-rs `delete` by `_source_file`, then `append` | a crashed attempt's rows for the same files are removed first |
+| Silver, gold | delta-rs `merge` on `event_id` / `session_id` / `conversation_id` / `date_key` | the same input gives the same rows, and update-to-same is a no-op |
+| `kpi_daily` | delta-rs `write_deltalake(mode="overwrite", predicate=...)` | exactly the affected dates are replaced in one commit |
+| Checkpoint | temp file + `os.replace` | atomic: old or new, never half |
