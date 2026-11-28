@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import shutil
 import uuid
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
@@ -373,14 +374,45 @@ def _write_jsonl(path: Path, rows: list[dict]) -> None:
             fh.write(json.dumps(row, sort_keys=True) + "\n")
 
 
-def generate(cfg: GeneratorConfig, out_dir: Path | str) -> dict:
-    """Generate the landing zone under ``out_dir`` and return the manifest."""
+def _batch_file(batch: int) -> str:
+    return "events.jsonl" if batch == 0 else f"events-batch{batch:03d}.jsonl"
+
+
+def _load_base(out: Path) -> tuple[dict, GeneratorConfig]:
+    path = out / "manifest.json"
+    if not path.exists():
+        raise FileNotFoundError(f"--append needs an existing landing zone ({path} not found)")
+    manifest = json.loads(path.read_text("utf-8"))
+    base = {
+        **manifest["config"],
+        "start_date": date.fromisoformat(manifest["config"]["start_date"]),
+    }
+    return manifest, GeneratorConfig(**base)
+
+
+def generate(cfg: GeneratorConfig, out_dir: Path | str, append: bool = False) -> dict:
+    """Generate the landing zone under ``out_dir`` and return the manifest.
+
+    With ``append=True`` a new *batch* of conversations for ``cfg.start_date`` ..
+    ``+cfg.days`` is added next to the existing files (new file names, so nothing
+    already landed is modified) - this is what the incremental mode consumes. The
+    agent roster and reference files from the first batch are reused.
+    """
     out = Path(out_dir)
-    rng = random.Random(cfg.seed)
+    base_manifest: dict | None = None
+    base_cfg = cfg
+    if append:
+        base_manifest, base_cfg = _load_base(out)
+    batch = len(base_manifest.get("batches", [{}])) if base_manifest else 0
+
+    # The roster is always derived from the first batch's seed so batches share agents.
+    rng = random.Random(base_cfg.seed)
+    agents = build_agents(base_cfg, rng)
+    if batch:
+        rng = random.Random(cfg.seed * 1_000_003 + batch)
     sim = _Sim(rng=rng)
     queues = {q.queue_id: q for q in QUEUES}
 
-    agents = build_agents(cfg, rng)
     skilled: dict[str, list[str]] = defaultdict(list)
     for a in agents:
         for q in a["skills"].split(","):
@@ -395,42 +427,56 @@ def generate(cfg: GeneratorConfig, out_dir: Path | str) -> dict:
     valid_unique = len(sim.events)
     n_dupes, n_malformed = _inject_delivery_issues(sim, cfg)
 
-    # Reference snapshot updates: a couple of agents move team mid-period.
-    mid = datetime.combine(cfg.start_date, datetime.min.time()) + timedelta(days=cfg.days // 2)
-    agent_rows = list(agents)
-    for a in rng.sample(agents, k=min(2, len(agents))):
-        moved = dict(a)
-        moved["team"] = TEAMS[(TEAMS.index(a["team"]) + 1) % len(TEAMS)]
-        moved["updated_ts"] = _fmt(mid)
-        agent_rows.append(moved)
+    if not append:
+        # Reference snapshot updates: a couple of agents move team mid-period.
+        mid = datetime.combine(cfg.start_date, datetime.min.time()) + timedelta(days=cfg.days // 2)
+        agent_rows = list(agents)
+        for a in rng.sample(agents, k=min(2, len(agents))):
+            moved = dict(a)
+            moved["team"] = TEAMS[(TEAMS.index(a["team"]) + 1) % len(TEAMS)]
+            moved["updated_ts"] = _fmt(mid)
+            agent_rows.append(moved)
 
-    queue_rows = [
-        {
-            "queue_id": q.queue_id,
-            "queue_name": q.queue_name,
-            "channel": q.channel,
-            "line_of_business": q.line_of_business,
-            "sl_threshold_seconds": q.sl_threshold_seconds,
-            "sl_target": q.sl_target,
-            "updated_ts": _fmt(
-                datetime.combine(cfg.start_date, datetime.min.time()) - timedelta(days=30)
-            ),
-        }
-        for q in QUEUES
-    ]
+        queue_rows = [
+            {
+                "queue_id": q.queue_id,
+                "queue_name": q.queue_name,
+                "channel": q.channel,
+                "line_of_business": q.line_of_business,
+                "sl_threshold_seconds": q.sl_threshold_seconds,
+                "sl_target": q.sl_target,
+                "updated_ts": _fmt(
+                    datetime.combine(cfg.start_date, datetime.min.time()) - timedelta(days=30)
+                ),
+            }
+            for q in QUEUES
+        ]
 
+    events_dir = out / "landing" / "events"
+    if not append and events_dir.exists():
+        # A fresh (non-append) landing zone must not keep files from an earlier run.
+        shutil.rmtree(events_dir)
     by_ingest_date: dict[str, list[dict]] = defaultdict(list)
     for ev in sorted(sim.events, key=lambda e: (e["enqueued_ts"], e["event_id"])):
         by_ingest_date[ev["enqueued_ts"][:10]].append(ev)
     for ingest_date, rows in sorted(by_ingest_date.items()):
-        _write_jsonl(
-            out / "landing" / "events" / f"ingest_date={ingest_date}" / "events.jsonl", rows
-        )
-    _write_jsonl(out / "landing" / "reference" / "agents.jsonl", agent_rows)
-    _write_jsonl(out / "landing" / "reference" / "queues.jsonl", queue_rows)
+        _write_jsonl(events_dir / f"ingest_date={ingest_date}" / _batch_file(batch), rows)
+    if not append:
+        _write_jsonl(out / "landing" / "reference" / "agents.jsonl", agent_rows)
+        _write_jsonl(out / "landing" / "reference" / "queues.jsonl", queue_rows)
 
+    batch_info = {
+        "batch": batch,
+        "seed": cfg.seed,
+        "start_date": cfg.start_date.isoformat(),
+        "days": cfg.days,
+        "conversations_per_day": cfg.conversations_per_day,
+        "file_name": _batch_file(batch),
+        "conversations": sim.conversations,
+        "landing_rows": len(sim.events),
+    }
     manifest = {
-        "config": {**asdict(cfg), "start_date": cfg.start_date.isoformat()},
+        "config": {**asdict(base_cfg), "start_date": base_cfg.start_date.isoformat()},
         "conversations": sim.conversations,
         "sessions": sim.sessions,
         "agents": len(agents),
@@ -442,6 +488,36 @@ def generate(cfg: GeneratorConfig, out_dir: Path | str) -> dict:
         "truth_daily_queue": [
             {"date": k[0], "queue_id": k[1], **asdict(v)} for k, v in sorted(sim.truth.items())
         ],
+        "batches": [batch_info],
     }
+    if base_manifest:
+        manifest = _merge_manifests(base_manifest, manifest)
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
+
+
+_ADDITIVE = (
+    "conversations",
+    "sessions",
+    "valid_unique_events",
+    "duplicate_events",
+    "malformed_events",
+    "landing_rows",
+)
+
+
+def _merge_manifests(old: dict, new: dict) -> dict:
+    """Combine the manifest of an appended batch with everything landed before it."""
+    merged = {**old, **{k: old[k] + new[k] for k in _ADDITIVE}}
+    truth: dict[tuple[str, str], dict] = {}
+    for row in old["truth_daily_queue"] + new["truth_daily_queue"]:
+        key = (row["date"], row["queue_id"])
+        if key in truth:
+            for k, v in row.items():
+                if k not in ("date", "queue_id"):
+                    truth[key][k] += v
+        else:
+            truth[key] = dict(row)
+    merged["truth_daily_queue"] = [truth[k] for k in sorted(truth)]
+    merged["batches"] = old.get("batches", []) + new["batches"]
+    return merged

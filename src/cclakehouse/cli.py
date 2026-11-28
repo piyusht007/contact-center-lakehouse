@@ -6,7 +6,7 @@ import argparse
 import json
 import logging
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from cclakehouse.generator import GeneratorConfig, generate
@@ -28,24 +28,60 @@ def _engine(name: str, paths: LakePaths):
     raise SystemExit(f"unknown engine {name!r}")
 
 
+def _next_start_date(data: str) -> str:
+    """Day after the last generated day (``generate --append`` without --start-date)."""
+    manifest = json.loads(Path(LakePaths(data).manifest).read_text("utf-8"))
+    batches = manifest.get("batches") or [
+        {"start_date": manifest["config"]["start_date"], "days": manifest["config"]["days"]}
+    ]
+    last = max(date.fromisoformat(b["start_date"]) + timedelta(days=b["days"]) for b in batches)
+    return last.isoformat()
+
+
 def cmd_generate(args: argparse.Namespace) -> None:
+    append = getattr(args, "append", False)
+    start = args.start_date or (_next_start_date(args.data) if append else "2026-01-05")
     cfg = GeneratorConfig(
         seed=args.seed,
-        start_date=date.fromisoformat(args.start_date),
+        start_date=date.fromisoformat(start),
         days=args.days,
         conversations_per_day=args.conversations_per_day,
         n_agents=args.agents,
     )
-    m = generate(cfg, args.data)
+    m = generate(cfg, args.data, append=append)
+    b = m["batches"][-1]
     print(
-        f"generated {m['conversations']} conversations, {m['sessions']} sessions, "
-        f"{m['landing_rows']} landing rows ({m['duplicate_events']} duplicates, "
+        f"batch {b['batch']}: {b['conversations']} conversations from {b['start_date']} "
+        f"for {b['days']} day(s), {b['landing_rows']} landing rows in {b['file_name']} files "
+        f"(landing total: {m['landing_rows']} rows, {m['duplicate_events']} duplicates, "
         f"{m['malformed_events']} malformed) -> {Path(args.data) / 'landing'}"
     )
 
 
 def cmd_run(args: argparse.Namespace) -> None:
-    counts = _engine(args.engine, LakePaths(args.data)).run()
+    mode = getattr(args, "mode", "full")
+    reset = getattr(args, "reset", False)
+    if args.engine == "spark" and mode == "incremental":
+        raise SystemExit(
+            "--mode incremental is implemented for the local engine only "
+            "(see docs/incremental.md, 'Spark'); use --mode full with --engine spark"
+        )
+    if reset and mode != "incremental":
+        raise SystemExit("--reset only applies to --mode incremental")
+    engine = _engine(args.engine, LakePaths(args.data))
+    counts = engine.run(mode=mode, reset=reset) if args.engine == "local" else engine.run()
+    report = getattr(engine, "report", {})
+    if report:
+        print(f"mode={report['mode']} action={report['action']}: {report['reason']}")
+        if report["action"] == "incremental":
+            print(
+                f"  new files: {report['new_files']}, affected conversations: "
+                f"{report['affected_conversations']}, affected dates: "
+                f"{len(report['affected_dates'])}  (rows written this run below)"
+            )
+    if not counts:
+        print("  nothing to do")
+        return
     width = max(len(k) for k in counts)
     for name, rows in counts.items():
         print(f"  {name:<{width}}  {rows:>8,d}")
@@ -118,8 +154,34 @@ def cmd_validate(args: argparse.Namespace) -> None:
         diff = (merged[f"{c}_ref"].astype(float) - merged[f"{c}_gold"].astype(float)).abs()
         problems += int((diff > 1e-9).sum())
     print(json.dumps({"rows_compared": len(merged), "mismatches": problems}))
+    if getattr(args, "compare_full", False):
+        problems += _compare_with_full(paths)
     if problems:
         sys.exit(1)
+
+
+def _compare_with_full(paths: LakePaths) -> int:
+    """Rebuild a full-refresh lake from the same landing zone and diff every silver/gold table.
+
+    This is the incremental mode's correctness proof: after any sequence of incremental
+    runs, the lake must be row-for-row identical to a from-scratch rebuild.
+    """
+    import tempfile
+
+    from cclakehouse.engines.local import LocalEngine
+    from cclakehouse.incremental import compare_lakes
+    from cclakehouse.pipeline import STEPS
+
+    tables = [(s.layer, s.name) for s in STEPS]
+    with tempfile.TemporaryDirectory(prefix="cclakehouse-full-") as tmp:
+        full = LakePaths(tmp, landing_root=paths.landing)
+        engine = LocalEngine(full)
+        engine.ingest_bronze()
+        engine.run_transformations()
+        diff = compare_lakes(paths, full, tables)
+    bad = {k: v for k, v in diff.items() if v["mismatches"]}
+    print(json.dumps({"compare_full": {"tables": len(diff), "tables_with_differences": bad}}))
+    return sum(v["mismatches"] for v in bad.values())
 
 
 def cmd_all(args: argparse.Namespace) -> None:
@@ -137,23 +199,49 @@ def build_parser() -> argparse.ArgumentParser:
 
     def gen_args(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--seed", type=int, default=42)
-        sp.add_argument("--start-date", default="2026-01-05")
+        sp.add_argument(
+            "--start-date",
+            default=None,
+            help="first day (default 2026-01-05, or the day after the last batch with --append)",
+        )
         sp.add_argument("--days", type=int, default=14)
         sp.add_argument("--conversations-per-day", type=int, default=400)
         sp.add_argument("--agents", type=int, default=30)
 
     def engine_arg(sp: argparse.ArgumentParser) -> None:
         sp.add_argument("--engine", choices=["local", "spark"], default="local")
+        sp.add_argument(
+            "--mode",
+            choices=["full", "incremental"],
+            default="full",
+            help="full: rebuild every table (default); incremental: only new landing files",
+        )
+        sp.add_argument(
+            "--reset",
+            action="store_true",
+            help="incremental only: forget the checkpoint and rebuild from landing",
+        )
 
     sp = sub.add_parser("generate", help="generate synthetic landing data")
     gen_args(sp)
+    sp.add_argument(
+        "--append",
+        action="store_true",
+        help="add a new batch of files next to the existing landing zone (for incremental runs)",
+    )
     sp.set_defaults(func=cmd_generate)
     sp = sub.add_parser("run", help="bronze -> silver -> gold")
     engine_arg(sp)
     sp.set_defaults(func=cmd_run)
     sub.add_parser("export", help="export gold to Parquet").set_defaults(func=cmd_export)
     sub.add_parser("kpis", help="print KPI summary").set_defaults(func=cmd_kpis)
-    sub.add_parser("validate", help="KPI parity check").set_defaults(func=cmd_validate)
+    sp = sub.add_parser("validate", help="KPI parity check")
+    sp.add_argument(
+        "--compare-full",
+        action="store_true",
+        help="also rebuild a full-refresh lake from the same landing and diff every table",
+    )
+    sp.set_defaults(func=cmd_validate)
     sp = sub.add_parser("all", help="generate + run + validate + kpis")
     gen_args(sp)
     engine_arg(sp)

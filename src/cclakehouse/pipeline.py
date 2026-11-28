@@ -44,6 +44,17 @@ STEPS: tuple[Step, ...] = (
 
 GOLD_TABLES = tuple(s.name for s in STEPS if s.layer == "gold")
 SILVER_TABLES = tuple(s.name for s in STEPS if s.layer == "silver")
+STEP_BY_NAME = {s.name: s for s in STEPS}
+
+# Natural keys used by the incremental mode to MERGE (upsert) recomputed rows.
+MERGE_KEYS: dict[str, tuple[str, ...]] = {
+    "silver_events": ("event_id",),
+    "silver_sessions": ("session_id",),
+    "silver_conversations": ("conversation_id",),
+    "dim_date": ("date_key",),
+    "fact_session": ("session_id",),
+    "fact_conversation": ("conversation_id",),
+}
 
 # Single-argument pseudo-functions -> dialect templates ({0} = argument).
 MACROS: dict[str, dict[str, str]] = {
