@@ -383,7 +383,7 @@ def five_steps(t: dict) -> Svg:
             "bronze",
             "Ingest → Bronze",
             ("ingest_bronze()", {"mono": True, "size": 13}),
-            ["Every landing file,", "all days, on every run"],
+            ["All landing files (full),", "or only new ones (incr.)"],
             [
                 "Copy each row as it is.",
                 "Keep values as text.",
@@ -562,8 +562,8 @@ def five_steps(t: dict) -> Svg:
     s.text(
         24,
         s.h - 16,
-        "Every run is a full refresh: each table is overwritten (no MERGE / incremental "
-        "loading yet — see Roadmap).",
+        "Shown: the default --mode full (every table overwritten). --mode incremental "
+        "appends / MERGEs only new data (see Two modes).",
         size=13,
         fill=t["muted"],
     )
@@ -794,7 +794,8 @@ def engines(t: dict) -> Svg:
             ("lake/bronze/", {"mono": True, "size": 13}),
             ("lake/silver/", {"mono": True, "size": 13}),
             ("lake/gold/", {"mono": True, "size": 13}),
-            "overwrite each run",
+            "full: overwrite",
+            "incr.: MERGE (local)",
             "✅ same validate",
         ],
         anchor="middle",
@@ -813,12 +814,560 @@ def engines(t: dict) -> Svg:
     return s
 
 
+# --------------------------------------------------------------------------- 5
+def step_row(s: Svg, x, y, n, color, title, chain_items, note=None):
+    """Numbered step: badge, bold title, then a chip chain underneath."""
+    s.badge(x + 14, y - 5, n, color)
+    s.text(x + 36, y, title, size=14, weight=700)
+    s.chain(x + 36, y + 26, chain_items)
+    if note:
+        s.text(x + 36, y + 48, note, size=13, fill=s.t["muted"])
+
+
+def two_modes(t: dict) -> Svg:
+    s = Svg(960, 640, t, "Two modes: full refresh vs incremental")
+    s.header(
+        "Two modes: full refresh vs incremental",
+        "Same SQL, same tables, same KPIs.  Pick with  --mode full  (default)  or  "
+        "--mode incremental",
+    )
+    # left: full refresh
+    fb, fa = t["silver"]
+    s.rect(20, 86, 450, 384, fb, fa, rx=12)
+    s.add(f'<rect x="20" y="86" width="450" height="6" rx="3" fill="{fa}"/>')
+    s.text(245, 120, "🔁 FULL REFRESH  (default)", size=16, weight=700, anchor="middle")
+    s.text(
+        245,
+        142,
+        "Rebuild everything from all landing files",
+        size=13,
+        anchor="middle",
+        fill=t["muted"],
+    )
+    step_row(s, 36, 182, 1, fa, "Read ALL landing files", ["@duckdb", ("mono", "read_json")])
+    step_row(
+        s,
+        36,
+        252,
+        2,
+        fa,
+        "Rebuild every table",
+        ["@duckdb", "SQL", "→", "@deltars", ("mono", "overwrite")],
+    )
+    step_row(
+        s,
+        36,
+        322,
+        3,
+        fa,
+        "Rewrite all of kpi_daily",
+        ["@duckdb", "|", "@sparksql", "→", ("mono", "overwrite")],
+    )
+    step_row(
+        s,
+        36,
+        392,
+        4,
+        fa,
+        "Save checkpoint (local engine)",
+        ["@python", ("mono", "_checkpoints/incremental.json")],
+        note="…so you can switch to incremental next time",
+    )
+    # right: incremental
+    ib, ia = t["gold"]
+    s.rect(490, 86, 450, 384, ib, ia, rx=12)
+    s.add(f'<rect x="490" y="86" width="450" height="6" rx="3" fill="{ia}"/>')
+    s.text(715, 120, "➕ INCREMENTAL", size=16, weight=700, anchor="middle")
+    s.text(
+        715,
+        142,
+        "Process only the files that are new since last time",
+        size=13,
+        anchor="middle",
+        fill=t["muted"],
+    )
+    step_row(
+        s,
+        506,
+        182,
+        1,
+        ia,
+        "Find new files vs the checkpoint",
+        ["@python", ("mono", "sha256"), "per landing file"],
+    )
+    step_row(
+        s,
+        506,
+        246,
+        2,
+        ia,
+        "Bronze: append only the new rows",
+        ["@duckdb", "→", "@deltars", ("mono", "append")],
+    )
+    step_row(
+        s,
+        506,
+        310,
+        3,
+        ia,
+        "Silver + gold: MERGE touched conversations",
+        ["@duckdb", "SQL", "→", "@deltars", ("mono", "merge")],
+    )
+    step_row(
+        s,
+        506,
+        374,
+        4,
+        ia,
+        "kpi_daily: replace only touched dates",
+        ["@deltars", ("mono", "overwrite + predicate")],
+    )
+    s.badge(520, 433, 5, ia)
+    s.text(542, 438, "Commit checkpoint LAST", size=14, weight=700)
+    s.chip(718, 438, "python")
+    s.text(792, 438, "atomic rename", size=13, fill=t["muted"])
+    # when to use
+    y = 494
+    s.rect(20, y, 450, 104, t["card"], t["stroke"], rx=10)
+    s.text(36, y + 26, "Use it when…", size=14, weight=700)
+    s.lines(
+        36,
+        y + 50,
+        [
+            "• first run, demo, or SQL / business logic changed",
+            "• you want to backfill everything",
+            "• you run on Spark (incremental is local-engine only)",
+        ],
+        size=13,
+        lh=19,
+    )
+    s.rect(490, y, 450, 104, t["card"], t["stroke"], rx=10)
+    s.text(506, y + 26, "Use it when…", size=14, weight=700)
+    s.lines(
+        506,
+        y + 50,
+        [
+            "• new files land every day / hour and history is big",
+            "• you want work ∝ new data, not ∝ all data",
+            "• proof: validate --compare-full → 0 differences",
+        ],
+        size=13,
+        lh=19,
+    )
+    s.text(
+        24,
+        624,
+        "Both modes write the same Delta tables, so you can switch any time. Safety nets fall "
+        "back to a full rebuild automatically.",
+        size=13,
+        fill=t["muted"],
+    )
+    return s
+
+
+# --------------------------------------------------------------------------- 6
+def inc_lifecycle(t: dict) -> Svg:
+    s = Svg(960, 662, t, "Incremental run: plan, process, commit checkpoint")
+    s.header(
+        "One incremental run, step by step",
+        "plan_run() compares the landing zone with the checkpoint, then picks one of 3 actions",
+    )
+    lb, la = t["landing"]
+    s.rect(20, 92, 260, 112, lb, la, rx=12)
+    s.text(150, 120, "📂 landing/", size=15, weight=700, anchor="middle")
+    s.lines(
+        150,
+        144,
+        [
+            ("events/ingest_date=*/*.jsonl", {"mono": True, "size": 13}),
+            ("reference/*.jsonl", {"mono": True, "size": 13}),
+            "append-only: files are never edited",
+        ],
+        anchor="middle",
+        lh=20,
+        size=13,
+    )
+    bb, ba = t["blue"]
+    s.rect(680, 92, 260, 112, bb, ba, rx=12)
+    s.text(810, 120, "📄 checkpoint", size=15, weight=700, anchor="middle")
+    s.lines(
+        810,
+        144,
+        [
+            ("lake/_checkpoints/incremental.json", {"mono": True, "size": 12}),
+            "sha256 of every processed file",
+            "+ reference hashes, Delta versions",
+        ],
+        anchor="middle",
+        lh=20,
+        size=13,
+    )
+    s.rect(355, 104, 250, 88, t["card"], t["stroke"], rx=10)
+    s.text(480, 134, "plan_run()", size=16, weight=700, anchor="middle", mono=True)
+    s.chain(400, 164, ["@python", "hash + compare"])
+    s.arrow(282, 148, 352, 148)
+    s.arrow(678, 148, 608, 148)
+    # three outcomes
+    y0 = 252
+    s.path_arrow(f"M 400 194 L 400 222 L 150 222 L 150 {y0 - 3}")
+    s.path_arrow(f"M 480 194 L 480 {y0 - 3}")
+    s.path_arrow(f"M 560 194 L 560 222 L 810 222 L 810 {y0 - 3}")
+    sb, sa = t["silver"]
+    s.rect(20, y0, 260, 180, sb, sa, rx=12)
+    s.text(150, y0 + 28, "🟰 NOOP", size=16, weight=700, anchor="middle")
+    s.lines(
+        150,
+        y0 + 56,
+        ["no new files", "→ writes nothing", "(no Delta commits,", "checkpoint untouched)"],
+        anchor="middle",
+        size=13,
+        lh=20,
+    )
+    rb, ra = t["red"]
+    s.rect(350, y0, 260, 180, rb, ra, rx=12)
+    s.text(480, y0 + 28, "🧱 BOOTSTRAP = full rebuild", size=15, weight=700, anchor="middle")
+    s.lines(
+        480,
+        y0 + 54,
+        [
+            "• no checkpoint yet (first run)",
+            "• checkpoint corrupt / unknown",
+            "• lake tables missing",
+            "• reference data changed",
+            "• a landed file changed or vanished",
+            "• you passed --reset",
+        ],
+        size=13,
+        lh=21,
+        anchor="middle",
+    )
+    gb, ga = t["gold"]
+    s.rect(680, y0, 260, 180, gb, ga, rx=12)
+    s.text(810, y0 + 28, "➕ INCREMENTAL", size=16, weight=700, anchor="middle")
+    s.lines(
+        810,
+        y0 + 56,
+        ["some files are new,", "everything else matches", "→ process only those", "files (below)"],
+        anchor="middle",
+        size=13,
+        lh=20,
+    )
+    # steps band (incremental) + commit; bootstrap runs the full path, then commits
+    y = 486
+    s.path_arrow(f"M 720 {y0 + 182} L 720 {y - 3}")
+    s.path_arrow(f"M 480 {y0 + 182} L 480 460 L 860 460 L 860 {y + 9}")
+    s.text(600, 452, "full path, then ⑤", size=13, fill=t["muted"], anchor="middle")
+    s.rect(20, y, 740, 120, t["card"], t["stroke"], rx=12)
+    xs = [36, 210, 392, 574]
+    rows = [
+        (t["bronze"][1], "Bronze append", ["@deltars", ("mono", "append")]),
+        (t["silver"][1], "Silver MERGE", ["@duckdb", "→", "@deltars"]),
+        (t["gold"][1], "Gold MERGE", ["@duckdb", "→", "@deltars"]),
+        (t["gold"][1], "kpi: touched dates", ["@deltars", ("mono", "predicate")]),
+    ]
+    for i, (x, (c, title, chain)) in enumerate(zip(xs, rows, strict=True)):
+        s.badge(x + 14, y + 28, i + 1, c)
+        s.text(x + 34, y + 33, title, size=14, weight=700)
+        s.chain(x + 4, y + 64, chain)
+        if i < 3:
+            s.arrow(xs[i + 1] - 30, y + 28, xs[i + 1] - 4, y + 28)
+    s.text(
+        36,
+        y + 100,
+        "Safe to repeat: delete-then-append by source file · MERGE by key · replace by date",
+        size=13,
+        fill=t["muted"],
+    )
+    cb, ca = t["serve"]
+    s.rect(780, y + 12, 160, 96, cb, ca, rx=10)
+    s.badge(806, y + 40, 5, ca, r=12)
+    s.text(826, y + 45, "Commit", size=15, weight=700)
+    s.text(860, y + 68, "checkpoint", size=15, weight=700, anchor="middle")
+    s.chain(794, y + 94, ["@python", "atomic"])
+    s.arrow(762, y + 60, 777, y + 60)
+    s.text(
+        24,
+        640,
+        "⚡ Crash anywhere before ⑤ → old checkpoint still says those files are new → the next run "
+        "simply repeats ①–④.",
+        size=13,
+        fill=t["muted"],
+    )
+    return s
+
+
+# --------------------------------------------------------------------------- 7
+def inc_batches(t: dict) -> Svg:
+    s = Svg(960, 720, t, "Worked example: 3 batches and a no-op re-run")
+    s.header(
+        "Worked example: 3 batches + a re-run",
+        "Real numbers from the CI sequence (seed 42, 300 conversations/day)",
+    )
+    cols = [
+        (
+            "Run 1 · bootstrap",
+            t["red"],
+            ["generate --days 5", "(Jan 5–9)"],
+            "6 files (incl. late Jan 10)",
+            "0 files  (no checkpoint)",
+            ("bootstrap", "no checkpoint yet"),
+            ["full rebuild", "bronze 10,379 rows", "1,551 conversations", "kpi_daily 30 rows"],
+            "6 files · history 1",
+        ),
+        (
+            "Run 2 · new days",
+            t["gold"],
+            ["generate --append", "--days 2  (Jan 10–11)"],
+            "+3 files",
+            "6 files",
+            ("incremental", "3 new landing files"),
+            ["bronze +4,032 rows", "MERGE 604 conversations", "kpi: replace 2 dates", "(12 rows)"],
+            "9 files · history 2",
+        ),
+        (
+            "Run 3 · late batch",
+            t["gold"],
+            ["generate --append", "--start-date 2026-01-06"],
+            "+2 files (old date!)",
+            "9 files",
+            ("incremental", "2 new landing files"),
+            ["bronze +340 rows", "MERGE 51 conversations", "kpi: replace Jan 6 only", "(6 rows)"],
+            "11 files · history 3",
+        ),
+        (
+            "Run 4 · re-run",
+            t["silver"],
+            ["(nothing new)"],
+            "no new files",
+            "11 files",
+            ("noop", "no new landing files"),
+            ["writes nothing", "Delta versions unchanged", "", ""],
+            "11 files · unchanged",
+        ),
+    ]
+    w, gap, x0 = 222, 10, 20
+    rows_y = {"land": 88, "before": 214, "plan": 300, "work": 394, "after": 562}
+    for i, (title, (bg, ac), land, landed, before, (act, why), work, after) in enumerate(cols):
+        x = x0 + i * (w + gap)
+        cx = x + w / 2
+        s.rect(x, 88, w, 572, bg, ac, rx=12, sw=1.2)
+        s.add(f'<rect x="{x}" y="88" width="{w}" height="6" rx="3" fill="{ac}"/>')
+        s.badge(x + 22, 118, i + 1, ac)
+        s.text(x + 42, 123, title, size=15, weight=700)
+        s.lines(
+            cx,
+            152,
+            [(ln, {"mono": True, "size": 12}) for ln in land],
+            anchor="middle",
+            lh=17,
+        )
+        s.text(cx, 194, landed, size=13, weight=700, anchor="middle")
+        # before panel
+        s.rect(x + 12, rows_y["before"], w - 24, 60, t["card"], t["blue"][1], rx=8, sw=1.2)
+        s.text(
+            cx,
+            rows_y["before"] + 22,
+            "📄 BEFORE",
+            size=13,
+            weight=700,
+            anchor="middle",
+            fill=t["blue"][1],
+        )
+        s.text(cx, rows_y["before"] + 44, before, size=13, anchor="middle")
+        s.arrow(cx, rows_y["before"] + 62, cx, rows_y["plan"] - 4)
+        # plan
+        s.text(
+            cx, rows_y["plan"] + 18, act.upper(), size=15, weight=700, anchor="middle", mono=True
+        )
+        s.text(cx, rows_y["plan"] + 40, why, size=13, anchor="middle", fill=t["muted"])
+        s.arrow(cx, rows_y["plan"] + 52, cx, rows_y["work"] - 4)
+        # work
+        s.rect(x + 12, rows_y["work"], w - 24, 140, t["card"], t["stroke"], rx=8)
+        chips = ["@duckdb", "@deltars"] if act != "noop" else ["@python"]
+        s.chain(x + 24, rows_y["work"] + 26, chips)
+        s.lines(cx, rows_y["work"] + 56, [ln for ln in work if ln], anchor="middle", size=13, lh=20)
+        s.arrow(cx, rows_y["work"] + 142, cx, rows_y["after"] - 4)
+        # after panel
+        s.rect(x + 12, rows_y["after"], w - 24, 60, t["card"], t["serve"][1], rx=8, sw=1.5)
+        s.text(
+            cx,
+            rows_y["after"] + 22,
+            "📄 AFTER ✅",
+            size=13,
+            weight=700,
+            anchor="middle",
+            fill=t["serve"][1],
+        )
+        s.text(cx, rows_y["after"] + 44, after, size=13, anchor="middle")
+    s.text(
+        24,
+        696,
+        "Then  validate --compare-full  rebuilds a full-refresh lake from the same 11 files: "
+        "12 tables, 0 differences.",
+        size=13,
+        fill=t["muted"],
+    )
+    return s
+
+
+# --------------------------------------------------------------------------- 8
+FAILURES = [
+    # (title, crash_at or None, outcome kind, next run, test)
+    (
+        "Crash after bronze write",
+        1,
+        "retry",
+        "files still new: drop their bronze rows, re-append",
+        "crash_after_bronze_before_checkpoint",
+    ),
+    (
+        "Crash in the middle of silver",
+        2,
+        "retry",
+        "redo bronze (by file), MERGE again by key",
+        "crash_mid_silver",
+    ),
+    (
+        "Crash while saving checkpoint",
+        5,
+        "retry",
+        "temp file + rename: old checkpoint kept, repeat",
+        "crash_while_committing_checkpoint",
+    ),
+    (
+        "Same file replayed, new name",
+        None,
+        "inc",
+        "bronze keeps both copies, silver dedups event_id",
+        "replayed_file_under_new_name",
+    ),
+    (
+        "Same file re-delivered as-is",
+        None,
+        "noop",
+        "same path + same sha256 → nothing to do",
+        "redelivered_identical_file_is_skipped",
+    ),
+    (
+        "Late events for an older date",
+        None,
+        "inc",
+        "MERGE whole conversations, replace that date",
+        "late_events_for_an_older_date",
+    ),
+    (
+        "Nothing new landed",
+        None,
+        "noop",
+        "no Delta commits, checkpoint unchanged",
+        "noop_rerun_writes_nothing",
+    ),
+    (
+        "Checkpoint corrupt / missing",
+        None,
+        "boot",
+        "warn, ignore it, rebuild everything",
+        "corrupt_checkpoint_falls_back_to_rebuild",
+    ),
+    (
+        "Landed file edited or deleted",
+        None,
+        "boot",
+        "history changed → rebuild everything",
+        "modified_landed_file_triggers_rebuild",
+    ),
+    (
+        "Reference data changed",
+        None,
+        "boot",
+        "dims affect history → rebuild everything",
+        "reference_change_triggers_rebuild",
+    ),
+]
+
+
+def inc_failures(t: dict) -> Svg:
+    rh = 62
+    top = 132
+    s = Svg(960, top + rh * len(FAILURES) + 56, t, "Failure and recovery matrix")
+    s.header(
+        "What can go wrong, and how the next run recovers",
+        "Every row is a pytest in tests/test_incremental.py that ends with “lake == full refresh”",
+    )
+    kinds = {
+        "retry": (t["blue"], "🔁 retry"),
+        "inc": (t["gold"], "➕ incremental"),
+        "noop": (t["silver"], "🟰 noop"),
+        "boot": (t["red"], "🧱 bootstrap"),
+    }
+    s.text(36, 112, "Scenario", size=13, weight=700, fill=t["muted"])
+    s.text(322, 112, "Steps ①–⑤  (✕ = crash point)", size=13, weight=700, fill=t["muted"])
+    s.text(580, 112, "Next run", size=13, weight=700, fill=t["muted"])
+    for i, (title, crash, kind, how, test) in enumerate(FAILURES):
+        y = top + i * rh
+        (kb, ka), klabel = kinds[kind]
+        s.rect(20, y, 920, rh - 8, kb if i % 2 == 0 else t["card"], t["stroke"], rx=8, sw=1)
+        s.text(36, y + 24, title, size=14, weight=700)
+        s.text(36, y + 44, "test_" + test, size=11, mono=True, fill=t["muted"])
+        # mini timeline
+        for k in range(5):
+            cx = 336 + k * 49
+            done = crash is not None and k + 1 < crash
+            hit = crash == k + 1
+            if crash is None:
+                fill, stroke = t["card"], t["stroke"]
+            elif hit:
+                fill, stroke = t["red"][0], t["red"][1]
+            elif done:
+                fill, stroke = t["serve"][0], t["serve"][1]
+            else:
+                fill, stroke = t["card"], t["stroke"]
+            s.add(
+                f'<circle cx="{cx}" cy="{y + 26}" r="13" fill="{fill}" stroke="{stroke}" '
+                f'stroke-width="1.5"/>'
+            )
+            s.text(
+                cx,
+                y + 31,
+                "✕" if hit else str(k + 1),
+                size=13,
+                weight=700,
+                anchor="middle",
+                fill=t["red"][1] if hit else (t["serve"][1] if done else t["muted"]),
+            )
+            if k < 4:
+                s.add(
+                    f'<line x1="{cx + 14}" y1="{y + 26}" x2="{cx + 35}" y2="{y + 26}" '
+                    f'stroke="{t["stroke"]}" stroke-width="2"/>'
+                )
+        if crash is None:
+            s.text(
+                434, y + 50, "no crash: input changes", size=11, anchor="middle", fill=t["muted"]
+            )
+        s.rect(580, y + 8, 128, 24, kb, ka, rx=12, sw=1.2)
+        s.text(644, y + 25, klabel, size=13, weight=700, anchor="middle", fill=ka)
+        s.text(580, y + 48, how, size=13, fill=t["muted"])
+    s.text(
+        24,
+        top + rh * len(FAILURES) + 30,
+        "① bronze  ② silver  ③ gold  ④ kpi_daily  ⑤ checkpoint.  Green = done before the "
+        "crash; the checkpoint is only written at ⑤.",
+        size=13,
+        fill=t["muted"],
+    )
+    return s
+
+
 def main() -> None:
     builders = {
         "big-picture": big_picture,
         "pipeline-5-steps": five_steps,
         "one-call-walkthrough": one_call,
         "engines": engines,
+        "two-modes": two_modes,
+        "incremental-lifecycle": inc_lifecycle,
+        "incremental-batches": inc_batches,
+        "incremental-failures": inc_failures,
     }
     for name, fn in builders.items():
         for theme, t in THEMES.items():

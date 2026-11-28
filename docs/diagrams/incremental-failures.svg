@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="808" viewBox="0 0 960 808" role="img" aria-label="Failure and recovery matrix">
+<title>Failure and recovery matrix</title>
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#59636e"/></marker></defs>
+<rect x="0.75" y="0.75" width="958.5" height="806.5" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="24" y="38" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="21" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">What can go wrong, and how the next run recovers</text>
+<text x="24" y="62" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">Every row is a pytest in tests/test_incremental.py that ends with “lake == full refresh”</text>
+<text x="36" y="112" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="start" xml:space="preserve">Scenario</text>
+<text x="322" y="112" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="start" xml:space="preserve">Steps ①–⑤  (✕ = crash point)</text>
+<text x="580" y="112" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="start" xml:space="preserve">Next run</text>
+<rect x="20" y="132" width="920" height="54" rx="8" fill="#e7f0fd" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="156" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Crash after bronze write</text>
+<text x="36" y="176" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_crash_after_bronze_before_checkpoint</text>
+<circle cx="336" cy="158" r="13" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="336" y="163" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#cf222e" text-anchor="middle" xml:space="preserve">✕</text>
+<line x1="350" y1="158" x2="371" y2="158" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="158" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="163" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="158" x2="420" y2="158" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="158" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="163" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="158" x2="469" y2="158" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="158" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="163" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="158" x2="518" y2="158" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="158" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="163" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<rect x="580" y="140" width="128" height="24" rx="12" fill="#e7f0fd" stroke="#0969da" stroke-width="1.2"/>
+<text x="644" y="157" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#0969da" text-anchor="middle" xml:space="preserve">🔁 retry</text>
+<text x="580" y="180" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">files still new: drop their bronze rows, re-append</text>
+<rect x="20" y="194" width="920" height="54" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="218" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Crash in the middle of silver</text>
+<text x="36" y="238" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_crash_mid_silver</text>
+<circle cx="336" cy="220" r="13" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="336" y="225" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#1a7f37" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="220" x2="371" y2="220" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="220" r="13" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="385" y="225" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#cf222e" text-anchor="middle" xml:space="preserve">✕</text>
+<line x1="399" y1="220" x2="420" y2="220" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="220" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="225" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="220" x2="469" y2="220" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="220" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="225" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="220" x2="518" y2="220" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="220" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="225" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<rect x="580" y="202" width="128" height="24" rx="12" fill="#e7f0fd" stroke="#0969da" stroke-width="1.2"/>
+<text x="644" y="219" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#0969da" text-anchor="middle" xml:space="preserve">🔁 retry</text>
+<text x="580" y="242" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">redo bronze (by file), MERGE again by key</text>
+<rect x="20" y="256" width="920" height="54" rx="8" fill="#e7f0fd" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="280" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Crash while saving checkpoint</text>
+<text x="36" y="300" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_crash_while_committing_checkpoint</text>
+<circle cx="336" cy="282" r="13" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="336" y="287" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#1a7f37" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="282" x2="371" y2="282" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="282" r="13" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="385" y="287" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#1a7f37" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="282" x2="420" y2="282" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="282" r="13" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="434" y="287" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#1a7f37" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="282" x2="469" y2="282" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="282" r="13" fill="#e6f4ea" stroke="#1a7f37" stroke-width="1.5"/>
+<text x="483" y="287" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#1a7f37" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="282" x2="518" y2="282" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="282" r="13" fill="#ffebe9" stroke="#cf222e" stroke-width="1.5"/>
+<text x="532" y="287" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#cf222e" text-anchor="middle" xml:space="preserve">✕</text>
+<rect x="580" y="264" width="128" height="24" rx="12" fill="#e7f0fd" stroke="#0969da" stroke-width="1.2"/>
+<text x="644" y="281" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#0969da" text-anchor="middle" xml:space="preserve">🔁 retry</text>
+<text x="580" y="304" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">temp file + rename: old checkpoint kept, repeat</text>
+<rect x="20" y="318" width="920" height="54" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="342" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Same file replayed, new name</text>
+<text x="36" y="362" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_replayed_file_under_new_name</text>
+<circle cx="336" cy="344" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="336" y="349" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="344" x2="371" y2="344" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="344" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="349" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="344" x2="420" y2="344" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="344" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="349" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="344" x2="469" y2="344" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="344" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="349" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="344" x2="518" y2="344" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="344" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="349" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<text x="434" y="368" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">no crash: input changes</text>
+<rect x="580" y="326" width="128" height="24" rx="12" fill="#fff4cc" stroke="#a6780a" stroke-width="1.2"/>
+<text x="644" y="343" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#a6780a" text-anchor="middle" xml:space="preserve">➕ incremental</text>
+<text x="580" y="366" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">bronze keeps both copies, silver dedups event_id</text>
+<rect x="20" y="380" width="920" height="54" rx="8" fill="#eef2f6" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="404" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Same file re-delivered as-is</text>
+<text x="36" y="424" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_redelivered_identical_file_is_skipped</text>
+<circle cx="336" cy="406" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="336" y="411" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="406" x2="371" y2="406" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="406" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="411" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="406" x2="420" y2="406" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="406" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="411" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="406" x2="469" y2="406" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="406" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="411" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="406" x2="518" y2="406" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="406" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="411" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<text x="434" y="430" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">no crash: input changes</text>
+<rect x="580" y="388" width="128" height="24" rx="12" fill="#eef2f6" stroke="#5b6b80" stroke-width="1.2"/>
+<text x="644" y="405" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#5b6b80" text-anchor="middle" xml:space="preserve">🟰 noop</text>
+<text x="580" y="428" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">same path + same sha256 → nothing to do</text>
+<rect x="20" y="442" width="920" height="54" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="466" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Late events for an older date</text>
+<text x="36" y="486" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_late_events_for_an_older_date</text>
+<circle cx="336" cy="468" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="336" y="473" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="468" x2="371" y2="468" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="468" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="473" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="468" x2="420" y2="468" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="468" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="473" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="468" x2="469" y2="468" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="468" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="473" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="468" x2="518" y2="468" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="468" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="473" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<text x="434" y="492" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">no crash: input changes</text>
+<rect x="580" y="450" width="128" height="24" rx="12" fill="#fff4cc" stroke="#a6780a" stroke-width="1.2"/>
+<text x="644" y="467" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#a6780a" text-anchor="middle" xml:space="preserve">➕ incremental</text>
+<text x="580" y="490" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">MERGE whole conversations, replace that date</text>
+<rect x="20" y="504" width="920" height="54" rx="8" fill="#eef2f6" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="528" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Nothing new landed</text>
+<text x="36" y="548" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_noop_rerun_writes_nothing</text>
+<circle cx="336" cy="530" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="336" y="535" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="530" x2="371" y2="530" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="530" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="535" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="530" x2="420" y2="530" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="530" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="535" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="530" x2="469" y2="530" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="530" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="535" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="530" x2="518" y2="530" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="530" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="535" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<text x="434" y="554" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">no crash: input changes</text>
+<rect x="580" y="512" width="128" height="24" rx="12" fill="#eef2f6" stroke="#5b6b80" stroke-width="1.2"/>
+<text x="644" y="529" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#5b6b80" text-anchor="middle" xml:space="preserve">🟰 noop</text>
+<text x="580" y="552" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">no Delta commits, checkpoint unchanged</text>
+<rect x="20" y="566" width="920" height="54" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="590" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Checkpoint corrupt / missing</text>
+<text x="36" y="610" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_corrupt_checkpoint_falls_back_to_rebuild</text>
+<circle cx="336" cy="592" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="336" y="597" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="592" x2="371" y2="592" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="592" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="597" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="592" x2="420" y2="592" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="592" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="597" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="592" x2="469" y2="592" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="592" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="597" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="592" x2="518" y2="592" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="592" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="597" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<text x="434" y="616" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">no crash: input changes</text>
+<rect x="580" y="574" width="128" height="24" rx="12" fill="#ffebe9" stroke="#cf222e" stroke-width="1.2"/>
+<text x="644" y="591" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#cf222e" text-anchor="middle" xml:space="preserve">🧱 bootstrap</text>
+<text x="580" y="614" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">warn, ignore it, rebuild everything</text>
+<rect x="20" y="628" width="920" height="54" rx="8" fill="#ffebe9" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="652" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Landed file edited or deleted</text>
+<text x="36" y="672" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_modified_landed_file_triggers_rebuild</text>
+<circle cx="336" cy="654" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="336" y="659" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="654" x2="371" y2="654" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="654" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="659" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="654" x2="420" y2="654" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="654" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="659" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="654" x2="469" y2="654" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="654" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="659" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="654" x2="518" y2="654" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="654" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="659" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<text x="434" y="678" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">no crash: input changes</text>
+<rect x="580" y="636" width="128" height="24" rx="12" fill="#ffebe9" stroke="#cf222e" stroke-width="1.2"/>
+<text x="644" y="653" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#cf222e" text-anchor="middle" xml:space="preserve">🧱 bootstrap</text>
+<text x="580" y="676" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">history changed → rebuild everything</text>
+<rect x="20" y="690" width="920" height="54" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1"/>
+<text x="36" y="714" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="14" font-weight="700" fill="#1f2328" text-anchor="start" xml:space="preserve">Reference data changed</text>
+<text x="36" y="734" font-family="ui-monospace, SFMono-Regular, &apos;SF Mono&apos;, Menlo, Consolas, &apos;Liberation Mono&apos;, monospace" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">test_reference_change_triggers_rebuild</text>
+<circle cx="336" cy="716" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="336" y="721" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">1</text>
+<line x1="350" y1="716" x2="371" y2="716" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="385" cy="716" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="385" y="721" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">2</text>
+<line x1="399" y1="716" x2="420" y2="716" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="434" cy="716" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="434" y="721" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">3</text>
+<line x1="448" y1="716" x2="469" y2="716" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="483" cy="716" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="483" y="721" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">4</text>
+<line x1="497" y1="716" x2="518" y2="716" stroke="#d0d7de" stroke-width="2"/>
+<circle cx="532" cy="716" r="13" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5"/>
+<text x="532" y="721" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#59636e" text-anchor="middle" xml:space="preserve">5</text>
+<text x="434" y="740" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle" xml:space="preserve">no crash: input changes</text>
+<rect x="580" y="698" width="128" height="24" rx="12" fill="#ffebe9" stroke="#cf222e" stroke-width="1.2"/>
+<text x="644" y="715" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="700" fill="#cf222e" text-anchor="middle" xml:space="preserve">🧱 bootstrap</text>
+<text x="580" y="738" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">dims affect history → rebuild everything</text>
+<text x="24" y="782" font-family="-apple-system, BlinkMacSystemFont, &apos;Segoe UI&apos;, &apos;Noto Sans&apos;, Helvetica, Arial, sans-serif, &apos;Apple Color Emoji&apos;, &apos;Segoe UI Emoji&apos;" font-size="13" font-weight="400" fill="#59636e" text-anchor="start" xml:space="preserve">① bronze  ② silver  ③ gold  ④ kpi_daily  ⑤ checkpoint.  Green = done before the crash; the checkpoint is only written at ⑤.</text>
+</svg>
